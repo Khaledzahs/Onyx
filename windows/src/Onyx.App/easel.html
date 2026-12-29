@@ -1,0 +1,269 @@
+<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>Onyx</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data: file:; script-src 'unsafe-inline' file:; style-src 'unsafe-inline'">
+<link rel="icon" id="mark">
+<style>
+*{box-sizing:border-box}
+body{margin:0;height:100vh;overflow:hidden;display:flex;flex-direction:column;background:#101214;color:#a5aab8;font:13px "Segoe UI Variable Display","Segoe UI",system-ui,sans-serif}
+#stage{flex:1;min-height:0;padding:24px 24px 0;display:grid;grid-template:minmax(0,1fr)/minmax(0,1fr);place-items:center;perspective:1300px;container-type:size}
+#stage>*{grid-area:1/1;width:100%;height:100%}
+#stage>img,#stage>canvas{width:min(100cqw,100cqh*var(--wide));height:auto;border-radius:12px}
+footer{height:60px;flex:none;display:flex;align-items:center;justify-content:center;gap:12px}
+#style{padding:4px 12px;border-radius:99px;background:#17181a;border:1px solid #ffffff14;color:#e6e8ee}#style:empty{display:none}
+#cards{position:relative;transform-style:preserve-3d}
+#cards button{position:absolute;left:50%;top:50%;height:min(80%,560px);aspect-ratio:3/4.03;padding:0;border:0;border-radius:18px;background:none;font:inherit;color:#e6e8ee;cursor:pointer;transition:transform .42s cubic-bezier(.2,.8,.2,1),filter .42s,opacity .42s}
+#cards button:focus-visible{outline:2px solid #c3dcf5;outline-offset:3px}
+#cards img{width:100%;height:100%;object-fit:cover;display:block;border-radius:18px}
+#cards span{position:absolute;inset:100% 0 auto;padding-top:14px;font-size:17px}#cards span::before{content:attr(data-n);color:#a5aab8;margin-right:10px}
+@media(prefers-reduced-motion:reduce){#cards button{transition:none}}
+</style></head><body>
+<div id="stage"></div><footer><span id="style"></span><span id="say" role="status"></span></footer>
+<script>
+// Onyx writes state.js beside this page again and again, and each painted picture once in a file of its own (a picture from a file:// link may not be read by a shader).
+const $=i=>document.getElementById(i),stage=$('stage'),say=$('say');
+const calm=matchMedia('(prefers-reduced-motion:reduce)').matches;
+let rev=-1,job=-1,clock=0,last=performance.now(),done=false,saved=null,whole=null;   // saved: what to say once the last stroke is there; whole: the finished painting
+// The header is the one of Windows, so that its buttons, moving and snapping are the real ones. Edge writes "- [Guest]" behind the title: signs without ink push that out of sight.
+const title='Onyx'+'\u2800'.repeat(450);document.title=title;
+{const c=document.createElement('canvas'),x=c.getContext('2d');c.width=c.height=64;x.fillStyle='#d5dcea';
+ for(let i=0;i<44;i++){const z=1-(i+.5)/44,r=Math.sqrt(1-z*z)*28.5,a=i*2.39996;x.beginPath();x.arc(32+Math.cos(a)*r,32+Math.sin(a)*r,1.5+2.1*z,0,7);x.fill()}$('mark').href=c.toDataURL()}
+
+function load(src,over){const s=document.createElement('script');s.src=src;s.onload=s.onerror=()=>{s.remove();over&&over()};document.head.append(s)}
+const arts=new Map;            // number → {img} once it is here, or a promise of it
+let here={};
+function onyxArt(n,data){here[n]?.(data)}
+function art(n){
+  if(!arts.has(n)){if(arts.size>24)arts.clear();
+    arts.set(n,new Promise(ok=>{here[n]=d=>{const i=new Image;i.onload=()=>ok(i);i.src=d};load(`art${n%16}.js?${n}`,()=>delete here[n])}))}
+  return arts.get(n)}
+
+async function onyx(s){
+  if(s.rev===rev)return;rev=s.rev;done=s.done;saved=done?s.say:null;say.textContent=done?'Painting':s.say;document.title=title;$('style').textContent=s.style||'';
+  if(s.over)setTimeout(()=>{if(rev===s.rev)close()},45000);
+  const fresh=job!==s.job;job=s.job;
+  if(s.cards)return offer(s);
+  if(s.svg!=null){leave();return vector(s,fresh)}
+  if(s.manner){steps=[];svg=null;return paint(s,fresh)}
+  if(fresh||$('cards')){leave();steps=[];stage.replaceChildren()}
+}
+function leave(){live=whole=null}
+
+// ---- the styles ----------------------------------------------------------------------------------------------------
+function offer(s){
+  leave();steps=[];
+  const box=document.createElement('div');box.id='cards';let at=0,touched=0;
+  const all=s.cards.map((c,i)=>{const b=document.createElement('button'),m=new Image,n=document.createElement('span');
+    m.src=c.file;m.alt='';n.dataset.n=i+1;n.textContent=c.name;b.append(m,n);b.onfocus=()=>{touched=Date.now();turn(i)};b.onmouseenter=()=>{touched=Date.now()};
+    // Onyx reads the title of its own window. The key is new each time, so no other page can answer.
+    b.onclick=()=>{document.title=`${title}${s.key} ${i+1}`;turn(i);say.textContent=c.name;all.forEach(x=>x.disabled=true)};box.append(b);return b});
+  function turn(to){at=(to+all.length)%all.length;all.forEach((b,i)=>{let d=i-at,n=all.length;if(d>n/2)d-=n;if(d<-n/2)d+=n;const a=Math.abs(d);
+    b.style.zIndex=9-a;b.style.opacity=a>2?0:1;b.style.filter=d?`blur(${a*2.2}px) brightness(${.62-.17*a})`:'';
+    b.style.transform=`translate(-50%,-50%) translateX(${d*64}%) translateZ(${-190*a}px) rotateY(${-d*16}deg)`})}
+  turn(0);stage.replaceChildren(box);
+  onkeydown=e=>{const d={ArrowLeft:-1,ArrowRight:1}[e.key];if(d&&box.isConnected)all[(at+d+all.length)%all.length].focus()};
+  if(!calm){const t=setInterval(()=>{if(!box.isConnected)clearInterval(t);else if(Date.now()-touched>6000&&!all[0].disabled)turn(at+1)},2400)}
+}
+
+// ---- drawings ------------------------------------------------------------------------------------------------------
+// Each shape is outlined in the order it was written, then its colour comes in.
+let drawn=new Set,steps=[],svg=null,at=0;
+const shapes=s=>[...s.querySelectorAll('path,circle,ellipse,rect,line,polygon,polyline,text')].filter(e=>!e.closest('defs,clipPath,mask,pattern,symbol'));
+function mark(e){let k=e.outerHTML;for(let p=e.parentNode;p&&p.tagName!=='svg';p=p.parentNode)k+='|'+p.cloneNode(false).outerHTML;return k}
+function vector(s,fresh){
+  const doc=new DOMParser().parseFromString(s.svg,'image/svg+xml').documentElement;if(doc.tagName!=='svg')return;
+  if(fresh&&!s.change)drawn=new Set;      // a change draws only what is new in it
+  svg=document.importNode(doc,true);stage.replaceChildren(svg);
+  const old=new Map(steps.filter(x=>!x.done).map(x=>[x.key,x]));steps=[];at=clock;
+  for(const e of shapes(svg)){
+    const key=mark(e);if(drawn.has(key)||calm){drawn.add(key);continue}
+    const text=e.tagName==='text',cs=getComputedStyle(e),len=text?0:e.getTotalLength(),was=old.get(key);
+    const w=text?500:Math.min(650,Math.max(40,Math.sqrt(len)*14)),x={e,key,text,len,w,fill:cs.fill,own:cs.stroke!=='none',at:was?was.at:Math.max(at,clock)};
+    at=x.at+x.w;e.style.visibility='hidden';steps.push(x)}
+}
+function outline(gone){
+  const left=at-clock,speed=done?Math.max(1,left/9000):Math.max(1,left/6000);     // never far behind the one who writes
+  clock+=gone*speed;
+  for(const s of steps){if(s.done||clock<s.at)continue;
+    const p=Math.min(1,(clock-s.at)/s.w),fade=Math.min(1,Math.max(0,(clock-s.at-s.w*.6)/(s.w*1.6))),st=s.e.style;st.visibility='visible';
+    if(s.text)st.clipPath=`inset(-20% ${100-p*100}% -20% 0)`;
+    else{
+      if(!s.own){st.stroke=s.fill.startsWith('url')?'#fff':s.fill;st.strokeWidth=3;st.strokeOpacity=1-fade}
+      st.strokeDasharray=s.len+' '+(s.len+99);st.strokeDashoffset=s.len*(1-p);if(s.fill!=='none')st.fillOpacity=fade}
+    if(p===1&&(s.text||fade===1||s.fill==='none')){s.e.removeAttribute('style');s.done=true;drawn.add(s.key)}}
+}
+
+// ---- paintings -----------------------------------------------------------------------------------------------------
+// The finished picture is painted again by hand: pencil along its own edges, then brush strokes from broad to fine that take their colour and
+// their direction from it. The last strokes carry the picture itself, so what stands there at the end is the picture and nothing else.
+// shape 0 bristles, 1 wet blot, 2 dry line, 3 soft dab · w: brush widths, as parts of the short side · form: how much of the picture's own forms each
+// width follows, the rest is one flat colour · rim: how dark a wash dries at its edge
+const manners={
+  oil:{paper:[.77,.70,.60],line:[.24,.15,.10,.6],shape:0,long:3.4,alpha:.97,relief:1,weave:1,rim:0,w:[.17,.09,.045,.026],form:[.1,.25,.55,1]},
+  water:{paper:[.965,.955,.93],line:[.33,.33,.37,.5],shape:1,long:1.35,alpha:.6,relief:.35,weave:0,rim:.16,w:[.36,.20,.10,.05],form:[.6,.7,.8,1]},
+  ink:{paper:[.95,.935,.895],line:[.05,.05,.07,.95],shape:1,long:1.9,alpha:.85,relief:.3,weave:0,rim:.2,w:[.24,.13,.07,.034],form:[.55,.7,.8,1]},
+  cel:{paper:[.955,.95,.94],line:[.04,.04,.06,1],shape:1,long:1.8,alpha:.94,relief:.1,weave:0,rim:0,w:[.22,.12,.06,.03],form:[.7,.8,.9,1]},
+  pencil:{paper:[.94,.925,.88],line:[.2,.2,.22,.75],shape:2,long:9,alpha:.8,relief:.3,weave:0,rim:0,w:[.030,.022,.016,.011],form:[.3,.4,.6,1]},
+  air:{paper:[.87,.88,.885],line:[.2,.23,.28,.6],shape:3,long:1.4,alpha:.9,relief:.12,weave:0,rim:0,w:[.36,.19,.10,.05],form:[.6,.7,.85,1]}};
+const noise=`float h(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
+float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
+`;
+const brushV=`#version 300 es
+layout(location=0)in vec2 q;layout(location=1)in vec4 a;layout(location=2)in vec4 b;uniform vec2 size;uniform float lod;uniform sampler2D pic;
+out vec2 v,uv;flat out vec4 col;flat out vec3 s;
+void main(){vec2 d=vec2(cos(a.z),sin(a.z)),p=a.xy+d*q.x*b.x+vec2(-d.y,d.x)*(q.y*b.y+sin(q.x*2.+b.z*9.)*b.y*.25);
+v=q;uv=p/size;s=vec3(a.w,b.w,b.z);col=textureLod(pic,clamp(a.xy/size,.002,.998),lod);gl_Position=vec4(uv*2.-1.,0,1);}`;
+const brushF=`#version 300 es
+precision highp float;in vec2 v,uv;flat in vec4 col;flat in vec3 s;uniform sampler2D pic;uniform vec2 when,size;uniform float exact,alpha,rim,soft;uniform vec3 paper;uniform int shape;uniform vec4 line;
+layout(location=0)out vec4 o;layout(location=1)out vec4 up;
+${noise}
+void main(){float x=v.x*.5+.5,y=abs(v.y),r=length(v),t=x,m,b=n(vec2(v.y*7.+s.z*40.,x*1.6+s.z*17.)),tall=0.;vec3 c=mix(col.rgb,textureLod(pic,uv,soft).rgb,exact);vec2 g=uv*size;
+if(shape==0){m=(1.-smoothstep(.72,.98,y+(b-.5)*.5))*smoothstep(0.,.06,x+(b-.5)*.08)*(1.-smoothstep(.8,1.,x+(b-.5)*.55));float fine=n(vec2(v.y*26.+s.z*90.,x*2.5));
+  c*=1.+(1.-exact)*((b-.5)*.16+(fine-.5)*.14);tall=m*(.25+.5*fine+.45*smoothstep(.55,.85,y));}
+else if(shape==1){float e=n(v*2.1+s.z*31.)*.5+n(v*6.+s.z*13.)*.16;r+=e-.2;t=min(r,.99);m=1.-smoothstep(.9,.96,r);float dry=smoothstep(.55,.92,r);m*=mix(1.,.55+.45*dry,min(1.,rim*5.));
+  if(rim>0.)m*=smoothstep(.03,.2,length(c-paper));c*=1.-rim*dry;tall=m*dry*rim*2.5;}   // what is as light as the paper stays bare paper
+else if(shape==2){m=(1.-smoothstep(.3,1.,y))*smoothstep(0.,.1,x)*(1.-smoothstep(.75,1.,x))*mix(smoothstep(.25,.7,n(g*330.)*.6+n(g*150.)*.5),1.,exact*.7);tall=m*.3;}
+else if(shape==3){m=exp(-r*r*2.6)*(1.-smoothstep(.8,1.,r));}
+else if(shape==5)m=1.;
+else{c=line.rgb;m=line.a*(1.-smoothstep(.35,1.,y))*mix(1.,smoothstep(.2,.65,n(g*420.)),.55)*(.55+.45*b);}
+float now=s.x+s.y*t;if(now<when.x||now>=when.y)discard;
+m*=alpha;o=vec4(c*m,m);up=vec4(tall*m,0,0,m);}`;
+const showV=`#version 300 es
+layout(location=0)in vec2 q;out vec2 uv;void main(){uv=vec2(q.x,-q.y)*.5+.5;gl_Position=vec4(q,0,1);}`;
+const showF=`#version 300 es
+precision highp float;in vec2 uv;out vec4 o;uniform sampler2D paint,tall,pic,ground;uniform vec2 size;uniform vec3 paper;uniform float relief,end,time;
+float hi(vec2 u,float a){return texture(tall,u).r*1.5*relief+texture(ground,u).r*.475*(1.-.55*a);}
+void main(){vec2 e=.0011/size;vec4 p=texture(paint,uv);float z=hi(uv,p.a);vec2 g=vec2(hi(uv+vec2(e.x,0),p.a)-z,hi(uv+vec2(0,e.y),p.a)-z);
+vec2 at=vec2(.5+.42*cos(time*.45),.3+.28*sin(time*.6)),to=(at-uv)*size;vec3 l=normalize(vec3(to,.55)),k=normalize(vec3(-g*1.1,1));
+float d=dot(k,l)/l.z,sp=pow(max(dot(k,normalize(l+vec3(0,0,1))),0.),46.)*relief*.16;
+vec3 c=paper*(1.-p.a)+p.rgb;float glow=.74+.34*exp(-dot(to,to)*1.7);
+vec3 lit=c*(1.+clamp(d-1.,-.45,.45))*glow+sp*p.a;
+float m=smoothstep(0.,.35,end*1.35-texture(ground,uv).g);
+o=vec4(mix(lit,texture(pic,uv).rgb,m),1);}`;
+// Paper or canvas, and the order in which the picture itself comes through at the end.
+const groundF=`#version 300 es
+precision highp float;in vec2 uv;out vec4 o;uniform vec2 size;uniform float weave;
+${noise}
+void main(){vec2 p=uv*size,k=p*190.;o=vec4(mix(n(p*230.)*.6+n(p*90.)*.55,(.5+.5*sin(k.x*3.1416)*sin(k.y*3.1416))*.7+n(p*300.)*.2,weave)*.8,n(p*7.)*.75+n(p*40.)*.25,0,1);}`;
+let gl=null,canvas=null,progs,quad,feed,target,pic,ground,slow=false;
+function program(v,f){const p=gl.createProgram();for(const[t,s]of[[gl.VERTEX_SHADER,v],[gl.FRAGMENT_SHADER,f]]){const x=gl.createShader(t);gl.shaderSource(x,s);gl.compileShader(x);if(!gl.getShaderParameter(x,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(x));gl.attachShader(p,x)}
+  gl.linkProgram(p);const u={};for(let i=0;i<gl.getProgramParameter(p,gl.ACTIVE_UNIFORMS);i++){const n=gl.getActiveUniform(p,i).name;u[n]=gl.getUniformLocation(p,n)}return{p,u}}
+function texture(w,h){const t=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,t);if(w)gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA8,w,h,0,gl.RGBA,gl.UNSIGNED_BYTE,null);
+  for(const k of[gl.TEXTURE_WRAP_S,gl.TEXTURE_WRAP_T])gl.texParameteri(gl.TEXTURE_2D,k,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);return t}
+/// A clean sheet of this shape. False where there is no WebGL2: then the picture just shows.
+function sheet(w,h){
+  const big=(slow?1100:1824)/Math.max(w,h);w=Math.round(w*big);h=Math.round(h*big);
+  if(!canvas||canvas.width!==w||canvas.height!==h||gl.isContextLost()){
+    canvas=document.createElement('canvas');canvas.width=w;canvas.height=h;gl=canvas.getContext('webgl2',{preserveDrawingBuffer:true,antialias:false});if(!gl){canvas=null;return false}
+    
+    // Without a graphics card (Windows can forbid it to browsers) the processor paints: fewer pixels keep it smooth. The finished picture is shown whole either way.
+    const x=gl.getExtension('WEBGL_debug_renderer_info');if(!slow&&x&&/basic render|swiftshader|llvmpipe/i.test(gl.getParameter(x.UNMASKED_RENDERER_WEBGL))){slow=true;canvas=null;return sheet(w,h)}
+    progs={brush:program(brushV,brushF),show:program(showV,showF),ground:program(showV,groundF)};
+    quad=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,quad);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,1]),gl.STATIC_DRAW);gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0);
+    feed=gl.createBuffer();pic=texture(1,1);const paint=texture(w,h),tall=texture(w,h);ground=texture(w,h);target={paint,tall,f:gl.createFramebuffer(),g:gl.createFramebuffer()};gl.bindFramebuffer(gl.FRAMEBUFFER,target.g);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,ground,0);gl.bindFramebuffer(gl.FRAMEBUFFER,target.f);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,paint,0);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT1,gl.TEXTURE_2D,tall,0);gl.drawBuffers([gl.COLOR_ATTACHMENT0,gl.COLOR_ATTACHMENT1])}
+  wipe();return true}
+function wipe(){gl.bindFramebuffer(gl.FRAMEBUFFER,target.f);gl.clearColor(0,0,0,0);gl.clear(gl.COLOR_BUFFER_BIT)}
+function use(img){gl.bindTexture(gl.TEXTURE_2D,pic);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,gl.RGBA,gl.UNSIGNED_BYTE,img);gl.generateMipmap(gl.TEXTURE_2D);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR_MIPMAP_LINEAR)}
+
+const rnd=(s=>()=>((s=Math.imul(s^s>>>15,s|1),s^=s+Math.imul(s^s>>>7,s|61),(s^s>>>14)>>>0)/4294967296))(7919);
+/// What the hand has to know of a picture, from a small copy of it: where the edges run, which way things lie and where the detail is.
+function study(img){
+  const W=img.naturalWidth,H=img.naturalHeight,k=420/Math.max(W,H),w=Math.round(W*k),h=Math.round(H*k),c=document.createElement('canvas');c.width=w;c.height=h;
+  const x=c.getContext('2d',{willReadFrequently:true});x.imageSmoothingQuality='high';x.filter='blur(1.1px)';x.drawImage(img,0,0,w,h);
+  const d=x.getImageData(0,0,w,h).data,N=w*h,mag=new Float32Array(N),ang=new Float32Array(N),xx=new Float32Array(N),yy=new Float32Array(N),xy=new Float32Array(N);
+  for(let j=1;j<h-1;j++)for(let i=1;i<w-1;i++){const o=j*w+i;let gx=0,gy=0,best=-1;
+    for(let q=0;q<3;q++){const g=(a,b)=>d[((j+b)*w+i+a)*4+q],X=g(1,-1)+2*g(1,0)+g(1,1)-g(-1,-1)-2*g(-1,0)-g(-1,1),Y=g(-1,1)+2*g(0,1)+g(1,1)-g(-1,-1)-2*g(0,-1)-g(1,-1),m=X*X+Y*Y;if(m>best){best=m;gx=X;gy=Y}}
+    mag[o]=Math.sqrt(best);ang[o]=Math.atan2(gy,gx);xx[o]=gx*gx;yy[o]=gy*gy;xy[o]=gx*gy}
+  const blur=(a,r)=>{const t=new Float32Array(N);for(let pass=0;pass<2;pass++)for(const[s,n,line,m]of[[1,w,w,h],[w,h,1,w]]){for(let l=0;l<m;l++){let sum=0;const b=l*line;for(let i=-r;i<n;i++){if(i+r<n)sum+=a[b+(i+r)*s];if(i-r-1>=0)sum-=a[b+(i-r-1)*s];if(i>=0)t[b+i*s]=sum/(2*r+1)}}a.set(t)}return a};
+  const edge=mag.slice();blur(xx,5);blur(yy,5);blur(xy,5);blur(mag,7);
+  const S=Math.min(w,h);return{W,H,w,h,S,edge,ang,mag,most:mag.reduce((a,b)=>Math.max(a,b),1),
+    lie:(X,Y)=>{const o=Math.min(h-1,Math.max(0,Y*S|0))*w+Math.min(w-1,Math.max(0,X*S|0));const a=xx[o]-yy[o],b=2*xy[o];return Math.hypot(a,b)<60?.5+Math.sin(X*2.3+Y*1.7)*.7:.5*Math.atan2(b,a)+Math.PI/2},
+    busy:(X,Y)=>mag[Math.min(h-1,Math.max(0,Y*S|0))*w+Math.min(w-1,Math.max(0,X*S|0))]}}
+/// Pencil strokes along the edges: the long lines of the large forms first, then the short ones, each time the nearest one next.
+function contours(m,T){
+  const{w,h,S,edge,ang}=m,N=w*h,thin=new Uint8Array(N),order=[];
+  for(let j=2;j<h-2;j++)for(let i=2;i<w-2;i++){const o=j*w+i,dx=Math.round(Math.cos(ang[o])),dy=Math.round(Math.sin(ang[o]));if(edge[o]>=edge[o+dy*w+dx]&&edge[o]>edge[o-dy*w-dx]&&edge[o]>24){thin[o]=1;order.push(o)}}
+  order.sort((a,b)=>edge[b]-edge[a]);const hi=edge[order[Math.min(order.length-1,order.length*.45|0)]]||99,lines=[];
+  for(const s of order){if(!thin[s]||edge[s]<hi)continue;thin[s]=0;
+    const go=()=>{const out=[];let o=s,pd=null;for(;;){let best=0,bv=-1e9;for(let b=-1;b<2;b++)for(let a=-1;a<2;a++){const q=o+b*w+a;if((a||b)&&thin[q]){const v=edge[q]+(pd?(pd[0]*a+pd[1]*b)*60:0);if(v>bv){bv=v;best=q}}}
+      if(!best)return out;pd=[best%w-o%w,(best/w|0)-(o/w|0)];thin[best]=0;out.push(best);o=best}};
+    const a=go(),b=go().reverse(),l=[...b,s,...a];if(l.length>9)lines.push(l.map(o=>[(o%w+.5)/S,((o/w|0)+.5)/S]))}
+  for(const l of lines)for(let k=0;k<3;k++)for(let i=1;i<l.length-1;i++)l[i]=[(l[i-1][0]+2*l[i][0]+l[i+1][0])/4,(l[i-1][1]+2*l[i][1]+l[i+1][1])/4];
+  lines.sort((a,b)=>b.length-a.length);const seq=[];let p=[0,0];
+  for(let i=0,n=8;i<lines.length;i+=n,n=n*2){const some=lines.slice(i,i+n);while(some.length){let b=0,v=9;some.forEach((l,j)=>{const e=Math.min(Math.hypot(l[0][0]-p[0],l[0][1]-p[1]),Math.hypot(l.at(-1)[0]-p[0],l.at(-1)[1]-p[1]));if(e<v){v=e;b=j}});
+    const l=some.splice(b,1)[0];if(Math.hypot(l[0][0]-p[0],l[0][1]-p[1])>v+1e-6)l.reverse();seq.push(l);p=l.at(-1)}}
+  return trace(seq,T)}
+function trace(seq,T){const total=seq.reduce((s,l)=>s+l.length+3,0)||1,out=[];let t=0;
+  for(const l of seq){const press=Math.min(1,.55+l.length/160);for(let i=0;i<l.length-1;i+=3){const a=l[i],b=l[Math.min(l.length-1,i+3)],L=Math.hypot(b[0]-a[0],b[1]-a[1]),n=Math.min(3,l.length-1-i),f=i/l.length;
+    out.push([(a[0]+b[0])/2,(a[1]+b[1])/2,Math.atan2(b[1]-a[1],b[0]-a[0]),t/total*T,L*.62,.0021*press*(.55+.9*Math.sin(Math.PI*Math.min(1,f+.12))),(i%97)/97,n/total*T]);t+=n}t+=3}
+  return{shape:4,lod:0,exact:0,alpha:1,all:out}}
+/// Brush strokes of one width all over the picture. The broad ones wander across it; the finer they get, the later come the places with the most detail, such as eyes.
+function strokes(m,M,i,from,to,only){
+  const w=M.w[i],hw=w/2,hl=hw*M.long,X=m.w/m.S,Y=m.h/m.S,step=M.shape===2?.8*Math.sqrt(4*hl*hw)*.62:Math.sqrt(4*hl*hw)*(M.shape===0?.58:M.shape===3?.42:.5),out=[],fine=i/(M.w.length-1),dur=M.shape===3?.001:[.34,.26,.2,.16][i]*(M.shape===1?2.4:1);
+  for(let y=step/2;y<Y+step/2;y+=step)for(let x=step/2;x<X+step/2;x+=step){const px=x+(rnd()-.5)*step,py=y+(rnd()-.5)*step;if(only&&!only(px/X,py/Y,w))continue;
+    const row=Math.floor(py/(w*2.2)),swing=(row+(row%2?1-px/X:px/X))/Math.ceil(Y/(w*2.2)),b=m.busy(px,py)/m.most;
+    out.push([px,py,m.lie(px,py)+(rnd()-.5)*.35,swing*(1-fine*.8)+b*fine*1.1+rnd()*.12,hl*(.75+rnd()*.5),hw*(.75+rnd()*.5),rnd(),dur])}
+  out.sort((a,b)=>a[3]-b[3]);out.forEach((s,j)=>s[3]=from+(to-from-dur)*j/out.length);
+  const last=i===M.w.length-1,s=Math.max(m.W,m.H)/Math.max(X,Y);return{shape:M.shape,lod:Math.max(0,Math.log2(w*s*.45)),soft:last?0:Math.max(0,Math.log2(w*s*.16)),exact:M.form[i],rim:last?0:M.rim,alpha:last?1:M.alpha,all:out}}
+/// What is being drawn: layers of strokes on one clock. end: when the picture itself comes through, or never for a sketch.
+let live=null;
+function play(M,layers,end=1e9){live={M,layers:layers.map(l=>{l.all.sort((a,b)=>a[3]-b[3]);l.data=new Float32Array(l.all.flat());l.lo=0;l.most=Math.max(0,...l.all.map(s=>s[7]));return l}),t:0,pace:1,end};
+  const{p,u}=progs.ground;gl.bindFramebuffer(gl.FRAMEBUFFER,target.g);gl.viewport(0,0,canvas.width,canvas.height);gl.disable(gl.BLEND);gl.useProgram(p);gl.disableVertexAttribArray(1);gl.disableVertexAttribArray(2);gl.uniform2f(u.size,canvas.width/Math.min(canvas.width,canvas.height),canvas.height/Math.min(canvas.width,canvas.height));gl.uniform1f(u.weave,M.weave);gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
+ if(!canvas.isConnected)stage.replaceChildren(canvas)}
+function brush(gone){
+  const L=live,t0=L.t,t1=L.t+=gone/1000*(L.t<L.end?L.pace:1),{p,u}=progs.brush,size=[canvas.width/Math.min(canvas.width,canvas.height),canvas.height/Math.min(canvas.width,canvas.height)];
+  gl.bindFramebuffer(gl.FRAMEBUFFER,target.f);gl.viewport(0,0,canvas.width,canvas.height);gl.useProgram(p);gl.enable(gl.BLEND);gl.blendFunc(gl.ONE,gl.ONE_MINUS_SRC_ALPHA);
+  gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,pic);gl.uniform1i(u.pic,0);gl.uniform2f(u.when,t0,t1);gl.uniform2f(u.size,...size);gl.uniform4f(u.line,...L.M.line);gl.uniform3f(u.paper,...L.M.paper);gl.bindBuffer(gl.ARRAY_BUFFER,feed);
+  for(const l of L.layers){const a=l.all;while(l.lo<a.length&&a[l.lo][3]+l.most<t0)l.lo++;let hi=l.lo;while(hi<a.length&&a[hi][3]<t1)hi++;if(hi<=l.lo)continue;
+    gl.bufferData(gl.ARRAY_BUFFER,l.data.subarray(l.lo*8,hi*8),gl.STREAM_DRAW);for(const i of[1,2]){gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,4,gl.FLOAT,false,32,(i-1)*16);gl.vertexAttribDivisor(i,1)}
+    gl.uniform1i(u.shape,l.shape);gl.uniform1f(u.lod,l.lod);gl.uniform1f(u.exact,l.exact);gl.uniform1f(u.alpha,l.alpha);gl.uniform1f(u.rim,l.rim||0);gl.uniform1f(u.soft,l.soft||0);gl.drawArraysInstanced(gl.TRIANGLE_STRIP,0,4,hi-l.lo)}
+  gl.disable(gl.BLEND);gl.bindFramebuffer(gl.FRAMEBUFFER,null);const e=progs.show;gl.useProgram(e.p);gl.disableVertexAttribArray(1);gl.disableVertexAttribArray(2);
+  [target.paint,target.tall,pic,ground].forEach((t,i)=>{gl.activeTexture(gl.TEXTURE0+i);gl.bindTexture(gl.TEXTURE_2D,t)});gl.uniform1i(e.u.paint,0);gl.uniform1i(e.u.tall,1);gl.uniform1i(e.u.pic,2);gl.uniform1i(e.u.ground,3);
+  const over=Math.max(0,(t1-L.end)/1.6);gl.uniform2f(e.u.size,...size);gl.uniform3f(e.u.paper,...L.M.paper);gl.uniform1f(e.u.relief,L.M.relief);gl.uniform1f(e.u.end,Math.min(1,over));gl.uniform1f(e.u.time,performance.now()/1000);
+  gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
+  if(over>=1){live=null;stage.replaceChildren(L.img)}}
+
+let sketched=null,shown=null,gone=null;   // the picture the pencil is on, the finished one on the screen, and the finished one before it
+async function paint(s,fresh){
+  const M=manners[s.manner]||manners.air,mine=()=>job===s.job;stage.style.setProperty('--wide',s.size[0]/s.size[1]);
+  if(fresh){leave();gone=s.change?shown:null;shown=null;sketched=null;
+    if(!gone&&!calm&&sheet(...s.size)){play(M,[gesture(s.size)])}else if(!gone)stage.replaceChildren()}
+  const n=s.pick?s.tries[s.pick-1]:s.tries[0],known=()=>sketched?.n===n&&(!s.pick||sketched.brushed);
+  // The brush does not wait for the large picture either: it begins with the chosen try, and the large one takes its place under the brush.
+  if(!s.final&&n!=null&&!known()){const img=await art(n);if(!mine()||known()||shown)return;
+    const begun=sketched?.n===n&&live,m=begun?sketched.m:study(img);sketched={n,m,brushed:!!s.pick};
+    if(calm||(!begun&&!sheet(img.naturalWidth,img.naturalHeight))){stage.replaceChildren(img.cloneNode());return}
+    use(img);if(!s.pick){play(M,[contours(m,4.5)]);return}
+    const[layers,last]=coat(M,m,begun);play(M,layers);live.last=last}
+  if(s.final&&!shown){const img=await art(s.final);if(!mine()||shown)return;const show=img.cloneNode();show.alt=s.title||'';
+    const begun=!gone&&sketched&&live&&!calm?live:null;shown=img;whole=show;
+    if(calm||(!begun&&!sheet(img.naturalWidth,img.naturalHeight))){live=null;stage.replaceChildren(show);return}
+    // The strokes that are left hurry, take their colour from this one, and it shows through them at the end.
+    if(begun?.last){use(img);begun.pace=Math.max(1,(begun.last-begun.t)/1.5);begun.end=Math.max(begun.last,begun.t)+.35;begun.img=show;return}
+    const m=study(img);let only=null;
+    if(gone){use(gone);play(M,[{shape:5,lod:0,exact:1,alpha:1,all:[[m.w/m.S/2,m.h/m.S/2,0,0,9,9,0,.001]]}]);brush(1);only=differs(gone,img)}
+    use(img);const[layers,last]=coat(M,m,begun,only);play(M,layers,last+.35);live.img=show}
+}
+/// All the strokes of a picture and when the last of them begins.
+function coat(M,m,begun,only){
+  const layers=[];let t=0;
+  // The pencil goes on where it is, only faster, and the paint does not wait for its last line.
+  if(begun){const left=begun.layers.map(l=>({...l,all:l.all.filter(x=>x[3]>=begun.t).map(x=>[...x])})),most=Math.max(.01,...left.flatMap(l=>l.all.map(x=>x[3]-begun.t))),k=Math.min(1,1.6/most);
+    left.forEach(l=>l.all.forEach(x=>{x[3]=(x[3]-begun.t)*k;x[7]*=k}));layers.push(...left);t=most*k*.7}
+  else if(!only){layers.push(contours(m,3));t=2.6}
+  (only?[.9,1,1.1,1.4]:[1.9,2,2.1,2.4]).forEach((l,i)=>{layers.push(strokes(m,M,i,t,t+l,only));t+=l*.88});
+  return[layers,t]}
+/// Loose lines before there is anything to draw: the thirds, a slanted oval and an axis, as one places a subject on an empty sheet.
+function gesture([w,h]){const S=Math.min(w,h),X=w/S,Y=h/S,l=[],line=(a,b,c,d)=>l.push([...Array(61)].map((_,i)=>[a+(c-a)*i/60+Math.sin(i/9)*.0016,b+(d-b)*i/60+Math.cos(i/7)*.0016])),
+  oval=(cx,cy,a,b,r,turns)=>l.push([...Array(121*turns|0)].map((_,i)=>{const t=i/19.2,k=1+Math.sin(i/31)*.03,x=Math.cos(t)*a*k,y=Math.sin(t)*b*k;return[cx+x*Math.cos(r)-y*Math.sin(r),cy+x*Math.sin(r)+y*Math.cos(r)]}));
+  line(X/3,.04,X/3,Y-.04);line(X*2/3,.04,X*2/3,Y-.04);line(.04,Y/3,X-.04,Y/3);line(.04,Y*2/3,X-.04,Y*2/3);oval(X*.5,Y*.52,.30,.24,-.5,2.2);oval(X*.56,Y*.36,.13,.14,.2,2);line(X*.3,Y*.86,X*.62,Y*.2);line(.1,Y*.8,X-.1,Y*.77);oval(X*.5,Y*.52,.36,.3,-.4,1.5);
+  return{...trace(l,7),alpha:.45}}
+/// Where two pictures are not the same: a change is painted only there.
+function differs(a,b){const w=96,h=96,get=i=>{const c=document.createElement('canvas');c.width=w;c.height=h;const x=c.getContext('2d');x.drawImage(i,0,0,w,h);return x.getImageData(0,0,w,h).data},p=get(a),q=get(b),d=new Uint8Array(w*h);
+  for(let i=0;i<w*h;i++)d[i]=Math.abs(p[i*4]-q[i*4])+Math.abs(p[i*4+1]-q[i*4+1])+Math.abs(p[i*4+2]-q[i*4+2])>42;
+  return(x,y,r)=>{const k=Math.max(1,Math.min(4,r*40|0)),X=x*w|0,Y=y*h|0;for(let j=-k;j<=k;j++)for(let i=-k;i<=k;i++)if(d[(Y+j)*w+X+i])return true;return false}}
+
+function frame(now){const g=Math.min(100,now-last);last=now;if(live)brush(g);else if(steps.length)outline(g);
+  if(saved&&(whole?stage.contains(whole):svg&&!steps.some(x=>!x.done))){say.textContent=saved;saved=null}requestAnimationFrame(frame)}
+requestAnimationFrame(frame);
+(function read(){load('state.js?'+Date.now(),()=>setTimeout(read,250))})();
+</script></body></html>

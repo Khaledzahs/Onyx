@@ -1,0 +1,9 @@
+bin/
+obj/
+out/
+.vs/
+*.user
+.env*
+*.log
+*.p12
+*.pem

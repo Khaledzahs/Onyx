@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Onyx.App/Onyx.App.csproj" />
+    <Project Path="src/Onyx.Core/Onyx.Core.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Onyx.Core.Tests/Onyx.Core.Tests.csproj" />
+    <Project Path="tests/Onyx.WindowsCheck/Onyx.WindowsCheck.csproj" />
+  </Folder>
+</Solution>
