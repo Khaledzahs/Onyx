@@ -142,6 +142,23 @@ internal sealed class EngineChecks : ICheck
             }
         });
 
+        await on.Story("a deleted request leaves the activity list too, and comes back with it", async () =>
+        {
+            var settings = new Settings();
+            using var rig = await Rig.Start(Chat(), new ScriptedBrain(_ => "say \"Dry.\"\ndone"), settings);
+            string All(Engine e) => string.Join(" | ", e.Feed.Select(m => m.Text));
+            await rig.Say("what is the weather"); await rig.Say("something private"); await rig.Say("how late is it");
+            var was = await rig.Get(All);
+            Expect(was.Contains("something private"), "it was never there: " + was);
+            await rig.Do(e => e.Forget(e.History[1].Done.Id));
+            var now = await rig.Get(All);
+            Expect(!now.Contains("private") && now.Contains("weather") && now.Contains("how late"), "one deleted: " + now);
+            await rig.Do(_ => Expect(settings.Undo(), "no undo"));
+            Same(was, await rig.Get(All), "after the undo");
+            await rig.Do(e => e.ClearHistory());
+            Same("", await rig.Get(All), "all deleted");
+        });
+
         await on.Story("what failed before it did anything can be tried again, in the same words and with the same doubt who said it", async () =>
         {
             foreach (var (words, openMic, doubt) in new[] { ("send running late to Maiz on Discord", false, false), ("Onyx, send running late to Maiz on Discord", true, false), ("what is the weather", true, true) })
