@@ -1047,6 +1047,28 @@ internal sealed class OpenMicChecks : ICheck
             File.Delete(kept);
         });
 
+        await on.Story("a word that is left alone for its voice is one line in the log, however often it was read, and that says how alike it was", async () =>
+        {
+            const int Hz = 16000;
+            double? like = null;
+            float[]? Print(float[] s) => like is { } l ? new[] { (float)l, (float)Math.Sqrt(1 - l * l) } : new[] { 1f, 0f };
+            using var room = await Room.Open(Desk());
+            room.Decode = 0.06;
+            using var own = new OwnVoice(room.Settings, Print);
+            Expect(await own.Learn(Enumerable.Range(0, 21 * Hz).Select(i => (float)(0.1 * Math.Sin(2 * Math.PI * 200 * i / Hz))).ToArray()) is null, "it does not learn");
+            var readings = 0;
+            room.Through = (sound, token) => { readings++; return own.Read(sound, room.Read, token); };
+            foreach (var (words, says) in new[] { ("mute", "too short to know"), ("mute the television in here now please", "not like the owner's") })
+            {
+                var (from, before) = (File.ReadAllLines(AppLog.FilePath).Length, readings);
+                like = says.StartsWith("too", StringComparison.Ordinal) ? own.Key!.Limit - 0.004 : 0.1;
+                await room.Say(words, 2.5);
+                var lines = File.ReadAllLines(AppLog.FilePath).Skip(from).Where(l => l.Contains(" of " + own.Key!.Limit.ToString("0.00"), StringComparison.Ordinal)).ToList();
+                Expect(readings - before > 1 && lines is [var line] && line.Contains(says, StringComparison.Ordinal) && System.Text.RegularExpressions.Regex.IsMatch(line, @"like 0\D\d{3} of 0\D\d{3}\b"), $"“{words}” was read {readings - before} times and gave: {string.Join(" | ", lines)}");
+            }
+            File.Delete(Path.Combine(Settings.LocalFolder, "voice", "owner.bin"));
+        });
+
         await on.Story("the bare name, then the request within 8 s: it counts as said with the name", async () =>
         {
             using var room = await Room.Open(Desk());

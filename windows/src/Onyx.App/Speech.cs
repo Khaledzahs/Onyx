@@ -37,7 +37,12 @@ namespace Onyx.App;
 /// <param name="Other">A second engine's reading of the same audio, when it differs. The AI gets both.</param>
 /// <param name="Lost">There was speech, but no word that means anything came out, so the owner should say it again.</param>
 /// <param name="Who">Whose voice it is. Null: Onyx has not learned the owner's yet, so nobody asked.</param>
-internal sealed record Reading(string Text, string? Other = null, bool Lost = false, Whose? Who = null);
+/// <param name="Alike">How alike it was, for the log. Null: nobody asked, or there was too little to compare.</param>
+internal sealed record Reading(string Text, string? Other = null, bool Lost = false, Whose? Who = null, string? Alike = null)
+{
+    /// <summary>Why it was left alone for its voice, for the log. Once for each request, for one is read up to three times.</summary>
+    public string NotOwner => (Who == Whose.Unsure ? "too short to know" : "not like the owner's") + (Alike is null ? "" : ", " + Alike);
+}
 
 /// <summary>Turns sound into text on this PC (Parakeet, or Whisper as fallback).</summary>
 internal sealed class Speech : IDisposable

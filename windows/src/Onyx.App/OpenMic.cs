@@ -494,7 +494,8 @@ internal sealed class OpenMic
         // Counts only, no words: they tell later whether the owner's short words are taken for somebody else's.
         if (got.Text.Length > 0 && !asks)
             Drop("another voice", got.Who == Whose.Unsure ? "That was too short or too unclear to know your voice." : "That did not sound like your voice.", "Hold the talk key, or teach me your voice again in Settings, Audio.", got.Text, got: got);
-        if (asks) Missed(false, called); else AppLog.Info("hands-free", $"another voice: left alone ({(got.Who == Whose.Unsure ? "too short to know" : "not like the owner's")}, {got.Text.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length} words)");
+        AppLog.Info("hands-free", $"another voice: {(asks ? "asked again" : "left alone")} ({got.NotOwner}, {got.Text.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length} words)");
+        if (asks) Missed(false, called);
     }
 
     /// <summary>After the bare name the words are as good as said with it.</summary>

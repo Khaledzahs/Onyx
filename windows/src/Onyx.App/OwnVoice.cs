@@ -91,10 +91,9 @@ internal sealed class OwnVoice : IDisposable
         // Without the model nobody is known. Hands-free is shut then (Trouble), and a key is in the hand of whoever sits here.
         (double Seconds, double Like)? found = null;
         var (whose, theirs) = of is null ? (Whose.Unsure, sound) : await Task.Run(() => Same.Judge(sound, AudioMath.SpeechRate, of, key, (seconds, like) => found = (seconds, like)), token);
-        if (whose != Whose.Owner && found is { } f) AppLog.Info("own voice", $"not the owner's: {f.Seconds:0.0} s, like {f.Like:0.00} of {key.Limit:0.00}");
         if (Trail.On) Trail.Note("owner check", new { who = whose.ToString().ToLowerInvariant(), like = found?.Like, limit = key.Limit, seconds = found?.Seconds });
         if (!ReferenceEquals(theirs, sound)) { all.Cancel(); words = read(theirs, token); }
-        return await words with { Who = whose };
+        return await words with { Who = whose, Alike = found is { } f ? $"{f.Seconds:0.0} s, like {f.Like:0.000} of {key.Limit:0.000}" : null };
     }
 
     /// <summary>Learns the voice in this sound. Null when it did, else what went wrong.</summary>
