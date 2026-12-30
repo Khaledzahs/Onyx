@@ -67,6 +67,13 @@ internal sealed class ReaderChecks : ICheck
                 Expect(screen.Check(front) is { Whole: false }, "a part was not read, and the quick check calls itself whole");
             });
         });
+
+        await on.Story("a chat that was read stays in the reading when the parts beside it are slow", async () =>
+        {
+            var (box, said) = (new RectD(100, 400, 400, 40), Enumerable.Range(0, 6).Select(i => "message " + i).Prepend("Page"));
+            await Reads("chat", (screen, front, told) => Same(said, screen.Words(front, box), "slow parts beside the chat"));
+            await Reads("slow chat", (screen, front, told) => Same(said.Append(Screen.More), screen.Words(front, box), "slow parts in the chat"));
+        });
     }
 
     private static Shot Scan(Screen screen, Front front) => screen.Scan(front, 5000) ?? throw new Unexpected("the window could not be read");

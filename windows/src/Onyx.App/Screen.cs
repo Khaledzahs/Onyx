@@ -744,8 +744,13 @@ internal sealed class Screen : IDisposable
             // Too much for one look, so the chat gets one of its own.
             if (!whole && box is { } b)
             {
+                var first = lines.Where(l => Above(b, l.At)).ToList();
                 lines.RemoveAll(l => Above(b, l.At));
+                // What was slow may have stood beside the chat.
+                timeouts = 0;
                 whole = Walk(root, new RectD(b.X, frame.Y, b.Width, b.Y - frame.Y));
+                // The app told even less this time.
+                if (!whole && lines.Count(l => Above(b, l.At)) < first.Count) { lines.RemoveAll(l => Above(b, l.At)); lines.AddRange(first); }
             }
         }
         foreach (var (doc, at) in documents)
