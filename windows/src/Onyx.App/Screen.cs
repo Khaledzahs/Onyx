@@ -181,10 +181,12 @@ internal sealed class Screen : IDisposable
         el.FrameworkAutomationElement.TryGetPropertyValue<bool>(el.Automation.PropertyLibrary.PatternAvailability.IsTextPatternAvailable, out var holds) && holds;
 
     /// <summary>UIA_E_TIMEOUT and TimeoutException share the HRESULT 0x80131505.</summary>
+    private static bool Late(Exception e) => unchecked((uint)e.HResult) == 0x80131505 || e is TimeoutException;
+
     private static void Failed(string what, Exception e)
     {
         failures++;
-        if (unchecked((uint)e.HResult) == 0x80131505 || e is TimeoutException) timeouts++;
+        if (Late(e)) timeouts++;
         // UIA_E_ELEMENTNOTAVAILABLE: the control went away while it was read. Pages do that all the time, and .NET names it after an event.
         if (unchecked((uint)e.HResult) != 0x80040201) Native.Log(what, e);
     }
@@ -519,23 +521,26 @@ internal sealed class Screen : IDisposable
         var el = it.Element;
         try
         {
-            if (it.Target.Role == "checkbox" && el.Patterns.Toggle.TryGetPattern(out var toggle)) { toggle.Toggle(); return true; }
-            if (el.Patterns.Invoke.TryGetPattern(out var invoke))
-            {
-                var run = Task.Run(invoke.Invoke);
-                try { run.Wait(1500); } catch (AggregateException) { return false; }
-                return true;
-            }
-            if (el.Patterns.SelectionItem.TryGetPattern(out var select)) { select.Select(); return true; }
+            if (it.Target.Role == "checkbox" && el.Patterns.Toggle.TryGetPattern(out var toggle)) return Done(toggle.Toggle);
+            if (el.Patterns.Invoke.TryGetPattern(out var invoke)) return Done(invoke.Invoke);
+            if (el.Patterns.SelectionItem.TryGetPattern(out var select)) return Done(select.Select);
             if (el.Patterns.ExpandCollapse.TryGetPattern(out var expand))
-            {
-                if (expand.ExpandCollapseState.ValueOrDefault == ExpandCollapseState.Expanded) expand.Collapse(); else expand.Expand();
-                return true;
-            }
-            if (el.Patterns.Toggle.TryGetPattern(out var other)) { other.Toggle(); return true; }
+                return Done(expand.ExpandCollapseState.ValueOrDefault == ExpandCollapseState.Expanded ? expand.Collapse : expand.Expand);
+            if (el.Patterns.Toggle.TryGetPattern(out var other)) return Done(other.Toggle);
         }
         catch (Exception e) { Native.Log("press", e); }
         return false;
+    }
+
+    /// <summary>
+    /// The app has it as soon as it is asked. When only the answer is late, the app is still at work on it, and a second press would do it twice.
+    /// </summary>
+    private static bool Done(Action use)
+    {
+        var run = Task.Run(use);
+        try { run.Wait(1500); }
+        catch (AggregateException e) when (e.InnerException is { } late && Late(late)) { }
+        return true;
     }
 
     /// <summary>
