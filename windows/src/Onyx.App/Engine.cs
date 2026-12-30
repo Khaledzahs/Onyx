@@ -1135,9 +1135,10 @@ internal sealed partial class Engine
         var found = await Task.Run(() => desk.Scan(front), token);
         // A window that is still loading, or a browser that only now turns on UI Automation, lists almost nothing.
         // Per window: a new browser window or Electron window wakes on its own, even when the program is awake.
-        if (!awakeWindows.Contains(front.Hwnd) && found?.HasPage != true)
+        // One that was read before and does not answer is only busy.
+        if (found is null || (!awakeWindows.Contains(front.Hwnd) && !found.HasPage))
         {
-            var limit = desk.Fresh(front.AppPid) ? 8000 : 3000;
+            var limit = awakeWindows.Contains(front.Hwnd) ? 1500 : desk.Fresh(front.AppPid) ? 8000 : 3000;
             var waited = Stopwatch.StartNew();
             while (waited.ElapsedMilliseconds < limit && found?.HasPage != true)
             {
@@ -1147,14 +1148,14 @@ internal sealed partial class Engine
                 if (front.Hwnd == 0) { found = null; continue; }
                 if (desk.Blocked(front)) return new Shot(front, RectD.Zero, Array.Empty<Item>(), true, 0) { Blocked = true };
                 found = await Task.Run(() => desk.Scan(front), token);
-                if (awakeWindows.Contains(front.Hwnd)) break;
+                if (found is not null && awakeWindows.Contains(front.Hwnd)) break;
             }
             j.Wait += waited.Elapsed.TotalMilliseconds;
         }
-        // Waited once: this window does not make later looks wait again.
+        // Waited once: this window does not make later looks wait again, unless it never answered.
         if (awakeWindows.Count > 500) awakeWindows.Clear();
-        awakeWindows.Add(front.Hwnd);
-        var shot = found ?? new Shot(front, RectD.Zero, Array.Empty<Item>(), false, 0);
+        if (found is not null) awakeWindows.Add(front.Hwnd);
+        var shot = found ?? new Shot(front, RectD.Zero, Array.Empty<Item>(), false, 0) { Silent = front.Hwnd != 0 };
         j.Mark.Scan = shot.Ms;
         return shot;
     }
@@ -1296,6 +1297,7 @@ internal sealed partial class Engine
                 toldBlocked = true;
                 history.Add($"failed: {Prompt.Quote(shot.App, 40)} runs as administrator, so Windows blocks reading and using it. Open another app, or say that it is blocked");
             }
+            if (shot.Silent) history.Add($"failed: {Prompt.Quote(shot.App, 40)} does not answer now, so its controls could not be read");
             // Switching Look at pictures off takes effect at once, also for a picture already taken.
             var picture = Sees ? j.Picture : null;
             var around = await Around(j, shot);

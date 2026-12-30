@@ -1039,6 +1039,19 @@ internal sealed class DesktopChecks : ICheck
             finally { ui.InvokeShutdown(); }
         });
 
+        await on.Story("an app that was read before and is busy for a moment is asked again, and the AI hears of one that stays silent", async () =>
+        {
+            var desk = new FakeDesk(Edge());
+            using var rig = await Rig.Start(desk, new ScriptedBrain(_ => "done"));
+            foreach (var (mute, sees, told) in new[] { (0, true, false), (3, true, false), (int.MaxValue, false, true) })
+            {
+                desk.Mute = mute;
+                await rig.Say("tidy up this page a little");
+                var turn = rig.Brain.Turns[^1];
+                Expect(turn.Has("link News") == sees && turn.Has("does not answer") == told, $"after {mute} reads without an answer: {turn.Text}");
+            }
+        });
+
         await on.Story("a real page of which a part answers too late, or that does not answer at all, never passes for one that was read", async () =>
         {
             var more = Onyx.App.Screen.More;

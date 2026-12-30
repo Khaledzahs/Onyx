@@ -30,6 +30,8 @@ internal sealed record Shot(Front Front, RectD Window, IReadOnlyList<Item> Items
     public bool WebReady { get; init; }
     /// <summary>The app runs as administrator, so Windows hides and blocks it.</summary>
     public bool Blocked { get; init; }
+    /// <summary>The app did not answer at all, so nobody knows what the window holds.</summary>
+    public bool Silent { get; init; }
 }
 
 /// <summary>
