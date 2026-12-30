@@ -112,6 +112,40 @@ internal sealed class SettingsChecks : ICheck
             return Task.CompletedTask;
         });
 
+        await on.Story("Onyx that is started again while it still ends waits for that, and starts; while it runs it only shows itself", async () =>
+        {
+            var (name, shown) = ("Local\\Onyx check " + Guid.NewGuid(), 0);
+            using var ends = new ManualResetEventSlim();
+            var ready = new TaskCompletionSource<Action>();
+            // The first one has the mutex on its own thread, as the app has, and gives it up only by ending.
+            var first = new Thread(() =>
+            {
+                using var mutex = new Mutex(true, name);
+                using var signal = new EventWaitHandle(false, EventResetMode.AutoReset, name + " show");
+                ready.SetResult(Onyx.App.Program.Listen(signal, () => Interlocked.Increment(ref shown)));
+                ends.Wait();
+            });
+            first.Start();
+            var leave = await ready.Task;
+            async Task<bool> Second(double patience)
+            {
+                var got = new TaskCompletionSource<bool>();
+                new Thread(() => { using var mutex = new Mutex(true, name, out var alone); got.SetResult(alone || !Onyx.App.Program.Shown(mutex, name + " show", TimeSpan.FromSeconds(patience))); }).Start();
+                return await got.Task;
+            }
+            Expect(!await Second(10), "two run at once");
+            for (var n = 0; n < 100 && shown == 0; n++) await Task.Delay(20);
+            Expect(shown == 1, "it did not show itself");
+            leave();
+            await Task.Delay(200);
+            Expect(!await Second(0.2), "it did not wait for its end");
+            var next = Second(10);
+            await Task.Delay(300);
+            Expect(!next.IsCompleted, "it gave up at once, and then none runs");
+            ends.Set();
+            Expect(await next && shown == 1, "it did not start after the end of the other one");
+        });
+
         await on.Story("a full disk is no trouble with the internet", () =>
         {
             Exception? full = null;
