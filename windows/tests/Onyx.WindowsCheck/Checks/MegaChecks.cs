@@ -13,9 +13,9 @@ internal sealed class MegaChecks : ICheck
 
     private static FakeDesk Notepad() => new(new FakeWindow("Notepad", "notepad.exe", new Target("textarea", "Text editor")));
 
-    private static async Task<Rig> Start(ScriptedMega mega, Func<Turn, string>? plan = null, Settings? settings = null, bool memory = false)
+    private static async Task<Rig> Start(ScriptedMega mega, Func<Turn, string>? plan = null, Settings? settings = null, bool memory = false, Limits? limits = null)
     {
-        var rig = await Rig.Start(Notepad(), new ScriptedBrain(plan ?? (_ => "done")), settings);
+        var rig = await Rig.Start(Notepad(), new ScriptedBrain(plan ?? (_ => "done")), settings, limits);
         await rig.Do(e => e.MakeMega = mega.Make);
         if (memory) { var m = new Memory(); await rig.Do(e => e.Remembers(m)); await m.Loaded; }
         return rig;
@@ -215,6 +215,17 @@ internal sealed class MegaChecks : ICheck
             mega.Fails("Mega gave no sign of life for five minutes, so I stopped it.");
             await Says(rig, "no sign of life");
             Expect(rig.Told[^1].Kind == Tell.Failure && await rig.Get(e => e.Failed), "not told as a failure");
+        });
+
+        await Story("a question that nobody answers does not hold the result back for good", async () =>
+        {
+            var mega = new ScriptedMega();
+            using var rig = await Start(mega, _ => "ask \"Which one, the red or the blue?\"", limits: Rig.Small with { AskedMs = 500 });
+            await rig.Say("mega, research crowns");
+            await rig.Say("delete the picture");
+            mega.Does(MegaDid.Done, "SAY: Crowns are done.");
+            await rig.Until(_ => rig.Told.Any(t => t.Text == "Crowns are done."), "the result", 5);
+            await rig.Until(_ => rig.Told[^1].Text.StartsWith("Which one", StringComparison.Ordinal), "the question again", 6);
         });
 
         await Story("the quick AI hands long work over: mega gets the owner's words, not what stood on the screen", async () =>

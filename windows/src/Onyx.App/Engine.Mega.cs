@@ -192,14 +192,14 @@ internal sealed partial class Engine
         mega = null;
         var asked = string.Join(". Then they said: ", Tasks()[^1].Asked);
         Note(Tasks()[^1] with { Answer = report, End = failure is null ? "done" : "failed" }, true);
-        // It waits until the owner has finished talking, and until the open question is answered.
-        while (Listening || voiced || Question is not null) await Task.Delay(100);
+        // It waits until the owner has finished talking, and for a while until the open question is answered.
+        for (var waits = Stopwatch.StartNew(); Listening || voiced || Question is not null && waits.ElapsedMilliseconds < limits.AskedMs;) await Task.Delay(100);
         var (say, wish) = failure is null ? Core.Mega.Report(report!) : (failure, null);
         // "Read me what it found" is about this one now.
         talk.Add((clock.ElapsedMilliseconds, null, new Done(++count, "(to Mega) " + asked, "", m.Files.Select(f => $"Mega wrote {f} in {Settings.Shared}").ToList(), "Mega: " + say, failure is null ? "done" : "failed")));
         (left, reportedAt) = (null, clock.ElapsedMilliseconds);
-        if (failure is not null) { Finish(say, failed: true); Told?.Invoke(Tell.Failure, say); return; }
-        Finish(OfMega + say); Answered(OfMega + say, say);
+        if (failure is not null) { Finish(say, failed: true); Told?.Invoke(Tell.Failure, say); _ = AsksAgain(say); return; }
+        Finish(OfMega + say); Answered(OfMega + say, say); _ = AsksAgain(say);
         if (wish is null) return;
         // Only a proposal. It is read as a question of Onyx, and none of its words are the owner's, so every step it leads to meets the same gates as always.
         var j = Make(new Said(asked, false, Near: Nearby.Quiet));

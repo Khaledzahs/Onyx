@@ -17,5 +17,6 @@ namespace Onyx.Core;
 /// <param name="PlainMs">In a call "do it" without the name counts this long after Onyx asked for it.</param>
 /// <param name="TalkMs">In a call the owner is still talking to Onyx for this long after it did or answered something.</param>
 /// <param name="AiAgainMs">How long a request whose AI failed twice waits before it asks for the last time.</param>
+/// <param name="AskedMs">How long an open question holds back a reminder that is due, and what Mega found.</param>
 public sealed record Limits(int MaxJobs = 4, int PauseMs = 1000, int BusyPauseMs = 3000, int SpokenMs = 3000, int SlackMs = 1000,
-    int WindowMs = 8000, int FreshHoldMs = 2000, int NoAnswerMs = 45_000, int DoneMs = 600_000, int AgainMs = 10_000, int StepMs = 20_000, int RestMs = 1000, int RestOfMs = 5000, int PlainMs = 30_000, int TalkMs = 60_000, int AiAgainMs = 600);
+    int WindowMs = 8000, int FreshHoldMs = 2000, int NoAnswerMs = 45_000, int DoneMs = 600_000, int AgainMs = 10_000, int StepMs = 20_000, int RestMs = 1000, int RestOfMs = 5000, int PlainMs = 30_000, int TalkMs = 60_000, int AiAgainMs = 600, int AskedMs = 30_000);

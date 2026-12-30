@@ -80,6 +80,36 @@ internal sealed class TimedChecks : ICheck
             await rig.Until(_ => Times(rig, Hey) == 2, "it to be said after the key");
         });
 
+        await on.Story("a question that nobody answers holds it back only for a while, is asked again after it, and a yes to the reminder is none to the question", async () =>
+        {
+            const string Which = "The red or the blue one?";
+            using var rig = await Rig.Start(new FakeDesk(new FakeWindow("Notepad", "notepad.exe", new Target("textarea", "Text editor"))),
+                new ScriptedBrain(t => t.Request.Contains("which", StringComparison.Ordinal) ? $"ask \"{Which}\"" : Plan(t, 1)), limits: Rig.Small with { AskedMs = 1500 });
+            await rig.Say("in one second say hey");
+            await rig.Say("which one is it");
+            await Task.Delay(1500);
+            Expect(rig.Asked && Times(rig, Hey) == 0, "said into the question");
+            await rig.Until(_ => Times(rig, Hey) == 1, "the reminder in spite of the question", 5);
+            var turns = rig.Brain.Turns.Count;
+            await rig.Say("ok");
+            Expect(rig.Brain.Turns.Count == turns && await rig.Get(e => e.Question) == Which && rig.Told[^1].Text == Which, "the yes went to the question");
+            await Task.Delay(Engine.ReadMs(Hey) + 300);
+            Expect(Times(rig, Which) == 2, $"asked {Times(rig, Which)} times: " + string.Join(" | ", rig.Told));
+            await rig.Say("ok");
+            Expect(rig.Brain.Turns.Count > turns, "the yes to the question was lost");
+        });
+
+        await on.Story("after the reminder the open question is told again by itself", async () =>
+        {
+            const string Which = "The red or the blue one?";
+            using var rig = await Rig.Start(new FakeDesk(new FakeWindow("Notepad", "notepad.exe", new Target("textarea", "Text editor"))),
+                new ScriptedBrain(t => t.Request.Contains("which", StringComparison.Ordinal) ? $"ask \"{Which}\"" : Plan(t, 1)), limits: Rig.Small with { AskedMs = 300 });
+            await rig.Say("in one second say hey");
+            await rig.Say("which one is it");
+            await Comes(rig);
+            await rig.Until(_ => rig.Told[^1].Text == Which, "the question again", 6);
+        });
+
         await on.Story("the voice says it though somebody talks on, and a newer answer does not take its place", async () =>
         {
             using var rig = await Start(t => Plan(t, 1));
