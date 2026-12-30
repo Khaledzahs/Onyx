@@ -41,6 +41,8 @@ internal sealed class AskBox : Window
         Fill();
         Look.Changed += Fill;
         Deactivated += (_, _) => Hide();
+        // Alt+F4 closes it as Esc does: it is made once, and a window that is really closed never opens again. Windows allows no Hide in the middle of it.
+        Closing += (_, e) => { e.Cancel = true; Dispatcher.BeginInvoke(Hide); };
         // What the owner began to type stays for the next time. The words of a request before are no draft.
         IsVisibleChanged += (_, _) => { if (!IsVisible && lent) { lent = false; box.Clear(); Dropped?.Invoke(); } };
         box.TextChanged += (_, _) => box.FlowDirection = Sheet.Rtl(box.Text) ? FlowDirection.RightToLeft : FlowDirection.LeftToRight;

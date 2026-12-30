@@ -1189,6 +1189,29 @@ internal sealed partial class UiChecks : ICheck
             finally { Input.Out = send; Dispatcher.CurrentDispatcher.InvokeShutdown(); }
         }, wpf: true));
 
+        await on.Story("the box to type in that was closed with Alt+F4 opens again, and gives its words back", () => DesktopChecks.OutOfSight(() =>
+        {
+            var send = Input.Out;
+            Input.Out = inputs => (uint)inputs.Length;
+            NewLook("dark");
+            try
+            {
+                var (box, dropped) = (new AskBox(), 0);
+                box.Dropped += () => dropped++;
+                for (var n = 1; n < 3; n++)
+                {
+                    box.Open(0, "Tell Maiz that I am late");
+                    // What Alt+F4 sends.
+                    SendMessageW(new WindowInteropHelper(box).Handle, 0x112, 0xF060, 0);
+                    Dispatcher.CurrentDispatcher.Invoke(() => { }, DispatcherPriority.Background);
+                    Expect(!box.IsVisible && dropped == n, $"it stays open, or the words are not given back: {box.IsVisible}, {dropped}");
+                }
+                box.Open(0);
+                Expect(box.IsVisible, "it does not open again");
+            }
+            finally { Input.Out = send; Dispatcher.CurrentDispatcher.InvokeShutdown(); }
+        }, wpf: true));
+
         await on.Story("the tray menu stands where it fits, on every screen", () =>
         {
             var left = new Native.RECT { Left = -1920, Top = 0, Right = 0, Bottom = 1040 };
