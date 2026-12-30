@@ -277,7 +277,8 @@ internal sealed class Mic : IDisposable
     public void Abort(bool only = false)
     {
         lock (gate) { taking = false; takeId++; take.Clear(); if (!only) spare = null; }
-        if (!Kept(preRoll, needed, bluetooth)) Task.Run(() => CloseDevice()).Wait(1000);
+        if (stale) Reopen();
+        else if (!Kept(preRoll, needed, bluetooth)) Task.Run(() => CloseDevice()).Wait(1000);
     }
 
     // ---- the device ----------------------------------------------------------------------------------------------
