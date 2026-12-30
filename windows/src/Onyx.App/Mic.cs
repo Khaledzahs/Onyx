@@ -298,7 +298,8 @@ internal sealed class Mic : IDisposable
                 var s = source(deviceId);
                 bluetooth = s.Bluetooth;
                 if (!take && !taking && !Kept(preRoll, needed, bluetooth)) return false;
-                (capture, openId, stale, openedAt, kind, channels, rate) = (s.Stream, s.Id, false, Environment.TickCount64, SampleKind.Float32, 1, AudioMath.SpeechRate);
+                Turns(AudioMath.SpeechRate);
+                (capture, openId, stale, openedAt, kind, channels) = (s.Stream, s.Id, false, Environment.TickCount64, SampleKind.Float32, 1);
                 (Fault, Denied, Device, Instead, Flat) = (null, false, s.Name, deviceId is not null && s.Id != deviceId, 0);
                 if (Trail.On) Trail.Note("microphone opened", new { device = Device, instead = Instead, rate, channels, kind = kind.ToString() });
                 return true;
@@ -322,7 +323,7 @@ internal sealed class Mic : IDisposable
                 c = new WasapiCapture(d, true, 20);
                 var f = c.WaveFormat;
                 if (Kind(f) is not { } k) throw new NotSupportedException("Recording format " + f);
-                kind = k; channels = f.Channels; rate = f.SampleRate;
+                kind = k; channels = f.Channels; Turns(f.SampleRate);
                 // Set before StartRecording: the first buffer checks that it comes from the current stream.
                 capture = c; device = d; stale = false; openId = d.ID;
                 c.DataAvailable += OnData;
@@ -344,6 +345,17 @@ internal sealed class Mic : IDisposable
             }
         }
         catch (Exception e) { Failed(e); Native.Log("mic", e); return false; }
+    }
+
+    /// <summary>The device has this rate. A take that goes on after the one before it was lost keeps its sound as it was.</summary>
+    private void Turns(int hz)
+    {
+        if (taking && hz != rate && take.Count > 0)
+        {
+            var same = AudioMath.Resample(take, rate, hz);
+            take.Clear(); take.AddRange(same);
+        }
+        rate = hz;
     }
 
     private void Failed(Exception e)
