@@ -93,6 +93,21 @@ internal sealed class TimedChecks : ICheck
             await rig.Do(_ => voice.Dispose());
         });
 
+        await on.Story("the voice waits with it for the end of a request that is longer than an answer waits", async () =>
+        {
+            using var rig = await Start(t => Plan(t, 1));
+            var mouth = new NotifyChecks.Mouth(); var talking = false; Voice voice = null!;
+            await rig.Do(e => voice = new Voice(e, new Settings(), mouth, () => Volatile.Read(ref talking), _ => { }, mostMs: 300));
+            await rig.Say("in one second say hey");
+            Volatile.Write(ref talking, true);
+            await Comes(rig);
+            await Task.Delay(900);
+            Expect(!mouth.Said.Contains(Hey), "it was said into the owner's request");
+            Volatile.Write(ref talking, false);
+            await rig.Until(_ => mouth.Said.Contains(Hey), "the voice to say it after the request");
+            await rig.Do(_ => voice.Dispose());
+        });
+
         await on.Story("a reminder for a day or for every day is there after a new start, and a bare stop leaves it alone", async () =>
         {
             var plan = (Turn t) => t.Request.Contains("garage") ? $"later {DateTime.Today.AddDays(1):yyyy-MM-dd} 09:00 \"Call the garage\"\nlater daily 07:30 \"Good morning\"\nsay \"OK.\"\ndone"

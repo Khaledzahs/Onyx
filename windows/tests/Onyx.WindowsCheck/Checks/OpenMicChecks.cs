@@ -953,6 +953,67 @@ internal sealed class OpenMicChecks : ICheck
             Expect(await room.Rig.Get(e => e.Question is null), "a stop is not obeyed");
         });
 
+        await on.Story("only the owner's voice: a first word too short to know, a breath and the rest are one request, and such a word alone is none", async () =>
+        {
+            foreach (var gap in new[] { 0.3, 0.45, 0.6 })
+            {
+                using var room = await Room.Open(Desk());
+                room.Decode = 0.06;
+                room.Hears = words => new(words, Who: words.Split(' ').Length < 2 ? Whose.Unsure : Whose.Owner);
+                await room.Say("mute", 2.5);
+                Expect(room.Did.Count == 0 && room.Mic.Ignored is not null, "a word that nobody knows is done, or nothing says that it was left alone: " + string.Join(", ", room.Did));
+                await room.Say("don't", gap);
+                await room.Say("send the letter to Omar", 2.5);
+                await room.Idle();
+                Same(new[] { "don't send the letter to Omar" }, room.Asked, $"requests, {gap} s after the first word");
+            }
+        });
+
+        await on.Story("only the owner's voice: while a sentence is too short to know the voice it is the owner's, so no answer starts over it", async () =>
+        {
+            using var room = await Room.Open(Desk());
+            room.Decode = 0.06;
+            room.Hears = words => new(words, Who: words.Any(char.IsLower) ? words.Split(' ').Length < 4 ? Whose.Unsure : Whose.Owner : Whose.Other);
+            foreach (var (word, after) in new[] { ("what", 0.04), ("is", 0.5), ("the", 0.04), ("weather", 0.04), ("today", 0.04) })
+            {
+                await room.Say(word, after);
+                Expect(await room.Rig.Get(_ => room.Mic.Talking), $"nobody talks after “{word}”");
+            }
+            await room.Quiet(2.5);
+            Same(new[] { "what is the weather today" }, room.Asked, "requests");
+            // Plainly somebody else still holds nothing up.
+            await room.Say("AND SO WE WENT", 0.04);
+            Expect(!await room.Rig.Get(_ => room.Mic.Talking), "an answer waits for somebody else");
+        });
+
+        await on.Story("only the owner's voice: a cough or a short word while a question is open is not the name", async () =>
+        {
+            foreach (var first in new[] { "", "um", "yeah", "Onyx" })
+            {
+                using var room = await Room.Open(Desk(), new(t => t.Has("You asked the owner") ? "ignore" : "ask \"Which one?\""));
+                room.Around = new(true, false, false);
+                room.Hears = words => new(words, Who: words.Split(' ').Length < 2 ? Whose.Unsure : Whose.Owner);
+                await room.Rig.Say("open the thing from yesterday");
+                await room.Quiet(10.5);
+                if (first.Length > 0) await room.Say(first, 2.5); else { await room.Noise(0.3); await room.Quiet(2.5); }
+                Expect(room.Status == (first == "Onyx" ? "Yes?" : "Listening"), $"after “{first}” it says {room.Status}");
+                await room.Say("the red one is nicer", 2.5);
+                await room.Idle();
+                Expect(room.Rig.Brain.Turns[^1].Request.Contains("red one", StringComparison.Ordinal) && room.Rig.Brain.Turns[^1].Has("in a voice call") == (first != "Onyx"), $"after “{first}” the words count {(first == "Onyx" ? "without" : "with")} the name: {string.Join(" | ", room.Asked)}");
+            }
+        });
+
+        await on.Story("its voice starts over a request out of the loudspeakers: the request is gone, and it says so", async () =>
+        {
+            using var room = await Room.Open(Desk());
+            await room.Say("what is the weather", 0.04);
+            room.Speaking = (true, "Hey, where are you?");
+            await room.Quiet(1);
+            room.Speaking = room.Speaking with { Now = false };
+            await room.Quiet(2);
+            Expect(!room.Asked.Any() && room.Mic.Ignored is { Fix: "Say it again." }, $"asked {string.Join(" | ", room.Asked)}, says {room.Mic.Ignored}");
+        });
+
         await on.Story("the voice is learned once, kept encrypted, and from then on every reading goes by it", async () =>
         {
             const int Hz = 16000;
@@ -984,6 +1045,28 @@ internal sealed class OpenMicChecks : ICheck
             File.WriteAllBytes(kept, new byte[] { 1, 2, 3 });
             using (var own = new OwnVoice(settings, Print)) Expect(own.Key is null, "a broken file");
             File.Delete(kept);
+        });
+
+        await on.Story("a word that is left alone for its voice is one line in the log, however often it was read, and that says how alike it was", async () =>
+        {
+            const int Hz = 16000;
+            double? like = null;
+            float[]? Print(float[] s) => like is { } l ? new[] { (float)l, (float)Math.Sqrt(1 - l * l) } : new[] { 1f, 0f };
+            using var room = await Room.Open(Desk());
+            room.Decode = 0.06;
+            using var own = new OwnVoice(room.Settings, Print);
+            Expect(await own.Learn(Enumerable.Range(0, 21 * Hz).Select(i => (float)(0.1 * Math.Sin(2 * Math.PI * 200 * i / Hz))).ToArray()) is null, "it does not learn");
+            var readings = 0;
+            room.Through = (sound, token) => { readings++; return own.Read(sound, room.Read, token); };
+            foreach (var (words, says) in new[] { ("mute", "too short to know"), ("mute the television in here now please", "not like the owner's") })
+            {
+                var (from, before) = (File.ReadAllLines(AppLog.FilePath).Length, readings);
+                like = says.StartsWith("too", StringComparison.Ordinal) ? own.Key!.Limit - 0.004 : 0.1;
+                await room.Say(words, 2.5);
+                var lines = File.ReadAllLines(AppLog.FilePath).Skip(from).Where(l => l.Contains(" of " + own.Key!.Limit.ToString("0.00"), StringComparison.Ordinal)).ToList();
+                Expect(readings - before > 1 && lines is [var line] && line.Contains(says, StringComparison.Ordinal) && System.Text.RegularExpressions.Regex.IsMatch(line, @"like 0\D\d{3} of 0\D\d{3}\b"), $"“{words}” was read {readings - before} times and gave: {string.Join(" | ", lines)}");
+            }
+            File.Delete(Path.Combine(Settings.LocalFolder, "voice", "owner.bin"));
         });
 
         await on.Story("the bare name, then the request within 8 s: it counts as said with the name", async () =>
@@ -1399,6 +1482,23 @@ internal sealed class OpenMicChecks : ICheck
                 await room.Rig.Do(e => { room.Mic.Release(); e.EndListening(null); });
             }
             Same(Array.Empty<string>(), room.Did, "steps");
+        });
+
+        await on.Story("the talk key over its own voice: words that were said before it was silent are in the recording only, so that is read", async () =>
+        {
+            using var room = await Room.Open(Desk());
+            room.Speaking = (true, "The weather is fine.");
+            await room.Quiet(0.5);
+            await room.Rig.Do(e => { room.Mic.Hold(); e.BeginListening(); });
+            room.Speaking = room.Speaking with { Now = false };
+            await room.Say("don't send the letter", 0.6);
+            Expect(await room.Rig.Get(_ => room.Mic.Ready?.Text) is null or "don't send the letter", "only a part of it counts: " + await room.Rig.Get(_ => room.Mic.Ready?.Text));
+            // The next hold has all of its sound again.
+            await room.Rig.Do(e => { room.Mic.Release(); e.EndListening(null); });
+            await room.Quiet(1);
+            await room.Rig.Do(e => { room.Mic.Hold(); e.BeginListening(); });
+            await room.Say("open the mail", 0.6);
+            Expect(await room.Rig.Get(_ => room.Mic.Ready?.Text) == "open the mail", "it is read once more: " + await room.Rig.Get(_ => room.Mic.Ready?.Text));
         });
 
         await on.Story("the talk key: a request that was being said to hands-free belongs to it, and nothing acts before it is up", async () =>

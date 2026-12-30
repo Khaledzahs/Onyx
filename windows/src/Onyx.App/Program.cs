@@ -452,7 +452,7 @@ internal sealed partial class Main(Dispatcher ui) : IDisposable
             var read = await Own.Read(got.Audio, Words, CancellationToken.None);
             // Stop, the session lock and sleep all go through Engine.Stop: words heard before it must not run after it.
             if (Engine.Generation != generation) { Gone(); return; }
-            if (read.Who == Whose.Other) { AppLog.Info("talk key", "another voice: left alone"); End("another voice", "That did not sound like you, so I left it alone."); return; }
+            if (read.Who == Whose.Other) { AppLog.Info("talk key", $"another voice: left alone ({read.NotOwner})"); End("another voice", "That did not sound like you, so I left it alone."); return; }
             if (dictate) { if (Trail.On) Trail.Note("dictated", new { id = hold, words = read.Text }); await Engine.Dictate(read.Text); return; }
             if (read.Text.Length == 0 || (read.Lost && !Engine.Expecting))
             {

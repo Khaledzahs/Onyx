@@ -130,6 +130,8 @@ internal sealed class OpenMic
     /// <summary>The words of the request with this number that were cut off its sound (<see cref="Cue.Cut"/>). Null: they could not be read.</summary>
     private (int Request, Task<string?> Words) parts;
     private Reading? last;
+    /// <summary>All of the open request so far, too short to know the voice by. Whether it was the owner's is asked once the pause after it is over.</summary>
+    private Reading? unsure;
     private string? trouble;
     /// <summary>The request with this number began with the name.</summary>
     private int named;
@@ -226,7 +228,11 @@ internal sealed class OpenMic
                 sum += clean * clean;
             }
             heard += window;
-            if (deaf) ear.Skip(window / (double)rate);
+            if (deaf)
+            {
+                if (ear.Open && !ear.Held && Talking) Drop("spoken over", "I spoke at that moment, so I lost what you said.", "Say it again.");
+                ear.Skip(window / (double)rate);
+            }
             else Do(ear.Hear((float)Math.Sqrt(sum / window), window / (double)rate));
         }
         if (voiced && !ear.Open) Voice(false, false);
@@ -306,7 +312,7 @@ internal sealed class OpenMic
                 Read(cue);
                 break;
             case Cue.Second: Read(cue); break;
-            case Cue.Act: Act(ear.Words!); break;
+            case Cue.Act: if (unsure is { } got) Stranger(cue, ear.Turn, got); else Act(ear.Words!); break;
             case Cue.Missed or Cue.Endless:
                 var called = Called;
                 if (cue == Cue.Missed) Drop("no words", "I heard you but could not make out the words.", "Say it again, a little closer to the microphone."); else Drop("too long", "That went on for too long.", "Say it in parts.");
@@ -329,7 +335,7 @@ internal sealed class OpenMic
     }
 
     /// <summary>Readings that were asked for before this moment say nothing any more. One that waits for the engine need not even start.</summary>
-    private void NextTurn() { turn.Cancel(); turn = new(); read1 = read2 = null; last = null; sofar = ""; }
+    private void NextTurn() { turn.Cancel(); turn = new(); read1 = read2 = null; last = unsure = null; sofar = ""; }
 
     private void Forget() { ear.Clear(); NextTurn(); Voice(false, false); }
 
@@ -473,18 +479,23 @@ internal sealed class OpenMic
     private void Stranger(Cue kind, int mine, Reading got)
     {
         if (ear.Held) return;
-        stranger = ear.Request;
-        Voice(false, false);
+        // Too short to tell is no news in the middle of a request: it may be the owner's until it is over.
+        if (got.Who != Whose.Unsure) { stranger = ear.Request; Voice(false, false); }
         if (kind == Cue.Partial) return;
         if (kind == Cue.First) { Do(ear.Got(mine, false, "")); return; }
         // The name alone is too short to tell a voice by, and it asks for nothing: the request after it is judged by its own sound.
         if (got.Who == Whose.Unsure && !Others && !Over && named != ear.Request && OpenTalk.Calls(got.Text)) { named = ear.Request; Loud?.Invoke(); ear.Clear(); NextTurn(); Named(); return; }
-        var asks = got.Who == Whose.Unsure && (Called || engine.Expecting || Since < openUntil || OpenTalk.Names(got.Text, true));
+        // "Don't ... send it": the first word waits for the rest as long as any other, and then all of it is judged by its sound. Alone it never acts.
+        if (got.Who == Whose.Unsure && kind == Cue.Second && !string.IsNullOrWhiteSpace(got.Text)) { unsure = got; ear.Got(mine, true, got.Text); return; }
+        // A cough is no answer to a question, and only the name counts as the name.
+        var called = got.Who == Whose.Unsure && (Called || OpenTalk.Names(got.Text, true));
+        var asks = called || (got.Who == Whose.Unsure && !string.IsNullOrWhiteSpace(got.Text) && !OpenTalk.Phantom(got.Text) && (engine.Expecting || Since < openUntil));
         Forget();
         // Counts only, no words: they tell later whether the owner's short words are taken for somebody else's.
         if (got.Text.Length > 0 && !asks)
             Drop("another voice", got.Who == Whose.Unsure ? "That was too short or too unclear to know your voice." : "That did not sound like your voice.", "Hold the talk key, or teach me your voice again in Settings, Audio.", got.Text, got: got);
-        if (asks) Missed(false); else AppLog.Info("hands-free", $"another voice: left alone ({(got.Who == Whose.Unsure ? "too short to know" : "not like the owner's")}, {got.Text.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length} words)");
+        AppLog.Info("hands-free", $"another voice: {(asks ? "asked again" : "left alone")} ({got.NotOwner}, {got.Text.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length} words)");
+        if (asks) Missed(false, called);
     }
 
     /// <summary>After the bare name the words are as good as said with it.</summary>
@@ -552,11 +563,12 @@ internal sealed class OpenMic
     /// The owner said the name or held the key, and no words came of it. It asks once, tells once, and with the key up it is then silent until
     /// it understands. After the name they need not say it again.
     /// </summary>
-    public void Missed(bool key)
+    /// <param name="named">The name was there. A short word that nobody knows, after a question, is none.</param>
+    public void Missed(bool key, bool named = true)
     {
         if ((trouble = Trouble()) is not null) { Look(); engine.EndListening(trouble); return; }
         missed++;
-        if (missed == 1) { engine.EndListening("Say that again?"); if (!key) namedUntil = Now + NameSeconds; Look(); }
+        if (missed == 1) { engine.EndListening("Say that again?"); if (!key && named) namedUntil = Now + NameSeconds; Look(); }
         else if (missed == 2 || key) engine.EndListening("I still did not catch that.");
     }
 
@@ -571,9 +583,10 @@ internal sealed class OpenMic
 
     /// <summary>
     /// The words of the talk key when they need no reading after it: the owner went quiet with the key still down, so all of its sound was read twice as a
-    /// request of hands-free is, and no voice came since. Null: the take is read once the key is up, as for a voice that is not surely theirs.
+    /// request of hands-free is, and no voice came since. Null: the take is read once the key is up, as for a voice that is not surely theirs
+    /// or sound that was not listened to.
     /// </summary>
-    public Reading? Ready => ear.Held && read2 is not null && ear.Words is { Length: > 0 } words && last is { Lost: false, Who: null or Whose.Owner } ? last with { Text = words } : null;
+    public Reading? Ready => ear.Whole && read2 is not null && ear.Words is { Length: > 0 } words && last is { Lost: false, Who: null or Whose.Owner } ? last with { Text = words } : null;
 
     /// <summary>The key is up, or it was no talk. Gives the times of its words once they are known.</summary>
     public Func<string, Times>? Release()

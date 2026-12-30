@@ -322,6 +322,40 @@ internal sealed partial class UiChecks
                     Same(new[] { Weather, Letter }, Asked(app), "requests");
                 }));
 
+                await on.Story("Windows has another default microphone during a hold: the next words come from it, however the hold ended", () => Wired(Notes(), async app =>
+                {
+                    using var s = await Speaker.On(app, false, Weather);
+                    foreach (var (how, talks) in new[] { ("all of it was read with the key down", true), ("it was a tap", false) })
+                    {
+                        s.Down();
+                        await Task.Delay(talks ? 250 : 30);
+                        app.Devices.Insert(0, how);
+                        Call(Get(app.Main, "mic")!, "Reopen");
+                        if (talks) { await s.Say(Weather); await Task.Delay(800); Expect(((OpenMic)Get(app.Main, "hands")!).Ready is not null, "it was not read with the key down"); }
+                        s.Up();
+                        await app.Until(() => app.Main.MicInUse == (how, false), $"{how}: it stays on {app.Main.MicInUse}");
+                        await Settled(app);
+                    }
+                    Same(new[] { Weather }, Asked(app), "requests");
+                }));
+
+                await on.Story("a microphone is lost in a hold and the next one has another rate: what was said before sounds as it did", () => Wired(Notes(), async app =>
+                {
+                    var mic = (Mic)Get(app.Main, "mic")!;
+                    mic.PreRoll = true;
+                    await app.Until(() => app.Open, "the microphone does not open");
+                    Expect(mic.Begin(0), "no take");
+                    // A second of a device with 48,000 samples in it, and then the made-up one with 16,000.
+                    Put(mic, "rate", 48_000);
+                    ((List<float>)Get(mic, "take")!).AddRange(Enumerable.Range(0, 48_000).Select(i => (float)(0.1 * Math.Sin(2 * Math.PI * 200 * i / 48_000))));
+                    var before = app.Opened;
+                    mic.Restart();
+                    await app.Until(() => app.Opened > before && app.Open, "it does not open again");
+                    var got = await mic.End();
+                    Expect(got is { Audio.Length: > 15_900 and < 16_100 }, $"a second became {got?.Audio.Length / 16_000.0:0.00} s");
+                    mic.PreRoll = false;
+                }));
+
                 await on.Story("a stream that is open and sends nothing is not called live, and silence is", () => Wired(Notes(), async app =>
                 {
                     using var s = await Speaker.On(app, true, Weather);

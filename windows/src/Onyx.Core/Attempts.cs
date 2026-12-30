@@ -54,6 +54,7 @@ public sealed class Attempt(string id, long began)
                 "not ready" => (Lost.Words, "The talk key was held, but I was not ready for it yet: the speech engine or Claude was missing."),
                 "stopped" => (Lost.Routing, "It was stopped before I had read it."),
                 "own voice" => (Lost.Routing, "I took it for my own voice out of the loudspeakers."),
+                "spoken over" => (Lost.Routing, "I spoke at that moment, and my voice out of the loudspeakers covered yours. Say it again."),
                 "their talk" => (Lost.Routing, "I could not tell it from the talk of the two of us. Say “Onyx” or “stop” first."),
                 "too long" or "long talk" or "tail of a long talk" => (Lost.Routing, "It was part of a long talk without my name, so I left it alone."),
                 "no request" => (Lost.Routing, "I understood the words, but they did not sound like a request. Say “Onyx” first."),

@@ -288,6 +288,25 @@ internal sealed partial class VoiceChecks : ICheck
             }
         });
 
+        await on.Story("a line of the talk of the two that is called off while it waits lets nothing speak over the answer before it", async () =>
+        {
+            var (settings, mute) = (new Settings(), new Mute("en") { Hold = true });
+            using var rig = await Rig.Start(Notepad(), new ScriptedBrain(Plan), settings);
+            using var voice = await Attach(rig, mute, settings);
+            await rig.Say("how many chairs are there");
+            using var off = new CancellationTokenSource();
+            var line = await rig.Get(e => e.Aloud!("Then rent one.", true, off.Token));
+            await Task.Delay(100);
+            off.Cancel();
+            try { await line; } catch (OperationCanceledException) { }
+            await rig.Say("bring up the notes");
+            await Task.Delay(150);
+            Same(new[] { "on", "say It is three." }, mute.Log, "while the answer still sounds");
+            mute.Hold = false;
+            await Until(() => mute.Log.Count == 6, "the next text");
+            Same("It is three. | Notepad is there.", Heard(mute), "heard");
+        });
+
         await on.Story("answers of several jobs wait for each other, a question that is still open is never left out, and what is on screen is spoken last", async () =>
         {
             var (settings, mute) = (new Settings(), new Mute("en") { Hold = true });

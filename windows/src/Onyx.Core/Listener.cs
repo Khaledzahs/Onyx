@@ -88,6 +88,8 @@ public sealed class Listener(Func<string, bool> quick)
     public double LastVoice => ear.LastVoice ?? 0;
     /// <summary>Changes with every <see cref="Cue.Began"/> and when the request is over. A reading belongs to the turn it was asked in.</summary>
     public int Turn { get; private set; }
+    /// <summary>The key is down, and all of its sound so far was listened to. False: Onyx's own voice still played, or the microphone changed.</summary>
+    public bool Whole => Held && used <= keyFrom;
     /// <summary>Counts requests: it stays the same while more speech joins one.</summary>
     public int Request { get; private set; }
     public string? Words { get; private set; }
@@ -105,8 +107,9 @@ public sealed class Listener(Func<string, bool> quick)
         var edge = ear.Hear(level, seconds, Now);
         if (Open && Now - voicedFrom > Longest)
         {
-            // A held key has no limit. It is only not read early any more.
-            return Held ? Cue.None : Cue.Endless;
+            if (!Held) return Cue.Endless;
+            // A held key has no limit. It is only not read early any more, but what was read must not count as all of it once the owner goes on.
+            if (edge != RoomEar.Edge.Began) return Cue.None;
         }
         if (edge == RoomEar.Edge.Began)
         {

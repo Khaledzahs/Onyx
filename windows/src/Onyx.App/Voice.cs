@@ -33,6 +33,8 @@ internal sealed partial class Voice : IDisposable
     /// <summary>How long a text waits for a gap in the talk, and how often it looks for one.</summary>
     private readonly int mostMs;
     private const int LookMs = 40;
+    /// <summary>A reminder waits this many times longer, about as long as anybody says one request: spoken over it, it would wipe that request out.</summary>
+    private const int Longer = 13;
     private readonly Engine engine;
     private readonly Settings settings;
     private readonly ISpeaker speaker;
@@ -89,7 +91,7 @@ internal sealed partial class Voice : IDisposable
             if (Old()) return;
             for (var waited = Stopwatch.StartNew(); engine.Listening || talking(); )
             {
-                if (waited.ElapsedMilliseconds > mostMs && onTime && !engine.Listening) break;
+                if (waited.ElapsedMilliseconds > mostMs * Longer && onTime && !engine.Listening) break;
                 if (waited.ElapsedMilliseconds > mostMs && !must && !onTime) { AppLog.Info("voice", $"not spoken: somebody talked for {mostMs / 1000.0:0.#} s"); Trail.Note("not spoken", new { reason = "somebody talked" }); return; }
                 await Task.Delay(LookMs, end);
                 if (Old()) return;
