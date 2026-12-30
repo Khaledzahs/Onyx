@@ -209,6 +209,7 @@ internal sealed partial class Engine
         }
         // A request that was answered meanwhile knows better.
         catch (BrainError e) { if (version != brainsVersion || ClaudeReady) return; SetClaude(Explain(e), false); if (!Trouble.Lasts(e)) ChecksAgain(tries); }
+        catch (OnyxError) { if (version != brainsVersion || ClaudeReady) return; SetClaude("Claude did not answer in time. Check again.", false); ChecksAgain(tries); }
         catch (OperationCanceledException) { if (version != brainsVersion || ClaudeReady) return; SetClaude("Claude Code for Windows is installed", false); }
     }
 

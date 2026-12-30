@@ -172,6 +172,13 @@ internal sealed class EngineChecks : ICheck
             }
         });
 
+        await on.Story("a start-up check that gets no answer ends, and says so", async () =>
+        {
+            using var rig = await Rig.Start(Chat(), new ScriptedBrain(_ => "done") { Hello = token => Task.Delay(Timeout.Infinite, token) }, limits: Rig.Small with { NoAnswerMs = 300, CheckAgainMs = 60_000 });
+            await rig.Until(e => !e.Claude.StartsWith("Checking", StringComparison.Ordinal), "the check to end", 4);
+            Expect(await rig.Get(e => !e.ClaudeReady), "it is ready without an answer");
+        });
+
         await on.Story("a deleted request leaves the activity list too, and comes back with it", async () =>
         {
             var settings = new Settings();
