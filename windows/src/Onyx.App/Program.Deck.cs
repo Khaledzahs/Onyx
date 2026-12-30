@@ -71,7 +71,7 @@ internal sealed partial class Main
     public void Typed(string text) => Engine.Edited(text);
 
     /// <summary>Everything stops, the voice too.</summary>
-    public void StopAll() { Engine.Stop(); Hush("stop"); }
+    public void StopAll() { if (Engine.Running || Engine.Listening || Engine.Question is not null) Engine.Halt(); else Engine.Stop(); Hush("stop"); }
 
     private bool ready;
     /// <summary>The greeting is over, so what came due while Onyx was off can be told. After 20 seconds in any case.</summary>

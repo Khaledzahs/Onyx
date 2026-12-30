@@ -72,7 +72,8 @@ internal sealed partial class Deck
         var plate = new Cut
         {
             Background = Look.Shade("List"), BorderBrush = Look.Accent, BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(12, 0, 12, 0), Padding = new Thickness(8), Margin = new Thickness(0, 4, side == HorizontalAlignment.Right ? Gap : 0, 4),
-            Width = wide, MaxWidth = 500, HorizontalAlignment = side, VerticalAlignment = side == HorizontalAlignment.Right ? VerticalAlignment.Bottom : VerticalAlignment.Top, Visibility = Visibility.Collapsed,
+            // The lines of a menu are as wide as their longest words. What wraps needs a width.
+            Width = side == HorizontalAlignment.Right ? wide : double.NaN, MinWidth = wide, MaxWidth = 500, HorizontalAlignment = side, VerticalAlignment = side == HorizontalAlignment.Right ? VerticalAlignment.Bottom : VerticalAlignment.Top, Visibility = Visibility.Collapsed,
             Child = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false, Content = holds },
         };
         Grid.SetColumnSpan(plate, 2);

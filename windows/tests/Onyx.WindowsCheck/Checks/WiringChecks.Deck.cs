@@ -426,6 +426,9 @@ internal sealed partial class UiChecks
                     await app.Until(() => deck.IsVisible, "the dashboard");
                     var content = (FrameworkElement)deck.Content;
                     var found = new List<string>();
+                    // The longest words that the lines can hold.
+                    Put(app.Main, "typeCombo", Desktop.TypeCombos.MaxBy(c => c.Name.Length)!);
+                    app.Settings.Notices = false;
                     foreach (var (opener, file) in new[] { ("Setup", "deck-setup.png"), ("Controls", "deck-controls.png"), ("Record test session", "deck-consent.png") })
                     {
                         Click(Find<Button>(content, opener));
@@ -492,6 +495,9 @@ internal sealed partial class UiChecks
                     await app.Until(() => app.Engine.Running, "the long request");
                     Press("Interrupt");
                     await app.Until(() => !app.Engine.Running, "the stop");
+                    var middle = (TextBlock)Get(deck, "words")!;
+                    await app.Until(() => middle.Text == "Stopped", "the word that it stopped");
+                    await app.Until(() => middle.Text == app.Main.Microphone.Why, "the usual words after it");
                     deck.WindowState = WindowState.Minimized;
                     Expect(!deck.InFront, "it says it is in front while it is minimised");
                     app.Main.OpenDeck();

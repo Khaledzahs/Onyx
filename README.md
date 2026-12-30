@@ -4,7 +4,7 @@ Onyx is a voice assistant for Windows. Say what you want, and it opens apps, cli
 
 ## Install
 
-1. Open [Releases](https://github.com/Khaledzahs/Onyx/releases/latest) and download `Onyx-0.6.1-win-x64.zip`.
+1. Open [Releases](https://github.com/Khaledzahs/Onyx/releases/latest) and download `Onyx-0.6.2-win-x64.zip`.
 2. Right-click the ZIP, choose **Extract All**, and keep the whole folder together.
 3. Open the folder and double-click `Onyx.exe`. The app is not code-signed, so Windows may show a warning.
 
