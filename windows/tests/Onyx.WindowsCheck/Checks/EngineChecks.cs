@@ -142,6 +142,36 @@ internal sealed class EngineChecks : ICheck
             }
         });
 
+        await on.Story("an AI that was out of reach at the start is ready again with its first answer, and by itself; the sign-in is only spoken of when it is that", async () =>
+        {
+            const string Late = "Claude took too long, so I stopped. Try again.", Out = "Claude: Not logged in · Please run /login";
+            var checks = 0;
+            async Task<Rig> Fails(string says, int times, int againMs)
+            {
+                checks = 0;
+                var rig = await Rig.Start(Chat(), new ScriptedBrain(_ => "say \"Dry.\"\ndone") { Hello = _ => ++checks <= times ? throw new BrainError(says) : Task.CompletedTask }, limits: Rig.Small with { CheckAgainMs = againMs });
+                await rig.Until(e => !e.Claude.StartsWith("Checking", StringComparison.Ordinal), "the first check");
+                return rig;
+            }
+            using (var rig = await Fails(Late, 9, 60_000))
+            {
+                Expect(await rig.Get(e => !e.ClaudeReady && e.Claude == Late), "after the check: " + await rig.Get(e => e.Claude));
+                await rig.Say("what is the weather");
+                Expect(await rig.Get(e => e.ClaudeReady && e.Claude != Late), "it answered, and still says: " + await rig.Get(e => e.Claude));
+            }
+            using (var rig = await Fails(Late, 2, 200))
+            {
+                await rig.Until(e => e.ClaudeReady, "the check to be done again", 5);
+                Expect(checks == 3, $"{checks} checks");
+            }
+            using (var rig = await Fails(Out, 9, 100))
+            {
+                Expect(await rig.Get(e => e.Claude) == Out + " " + Engine.SignInText, "signed out: " + await rig.Get(e => e.Claude));
+                await Task.Delay(600);
+                Expect(checks == 1, $"signed out, and checked {checks} times");
+            }
+        });
+
         await on.Story("a deleted request leaves the activity list too, and comes back with it", async () =>
         {
             var settings = new Settings();

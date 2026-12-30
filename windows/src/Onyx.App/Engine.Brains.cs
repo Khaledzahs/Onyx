@@ -110,6 +110,7 @@ internal sealed partial class Engine
         var ui = SynchronizationContext.Current;
         next.Used += share => ui?.Post(_ => { if (pool == next) Spent(share); }, null);
         next.Began += Began;
+        next.Began += (_, _) => { if (pool == next && !ClaudeReady) Answers(next); };
         next.Writes += Writes;
         next.Says += words => { if (pool == next) WillSay?.Invoke(words); };
         brainsVersion++;
@@ -174,9 +175,11 @@ internal sealed partial class Engine
     /// once it succeeded, and the other quick ones when somebody speaks (<see cref="Pool.Wake"/>).
     /// Another server is asked for its models, which is free, and a local model is loaded.
     /// </summary>
-    public async Task CheckClaude()
+    /// <param name="tries">So many checks before it failed, and it is done again by itself. The page then keeps what it says.</param>
+    public async Task CheckClaude(int tries = 0)
     {
         if (pool is not { } mine) return;
+        checks++;
         var version = brainsVersion;
         var clock = Stopwatch.StartNew();
         if (!OnClaude && makeBrains is null)
@@ -194,19 +197,41 @@ internal sealed partial class Engine
             if (makeBrains is null && ClaudeSession.Executable() is null) { SetClaude(InstallText, false); return; }
         }
         catch (BrainError e) { SetClaude(e.Message, false); return; }
-        SetClaude("Checking Claude Code for Windows", false);
+        if (tries == 0) SetClaude("Checking Claude Code for Windows", false);
         // The second quick session has its own slow first turn. Spend it now too, alongside the check.
         mine.Spare.Warm();
         try
         {
             await foreach (var _ in mine.Fast.Lines(ClaudeSession.Hello)) { }
             if (version != brainsVersion) return;
-            mine.Strong.Warm();
-            SetClaude(settings.Model.Paid ? "Claude, paid with your API key" : "Claude Code for Windows, signed in", true);
+            Answers(mine);
             AppLog.Info("claude", $"ready in {(int)clock.Elapsed.TotalMilliseconds} ms");
         }
-        catch (BrainError e) { if (version != brainsVersion) return; SetClaude(e.Message + " " + (settings.Model.Paid ? KeyText : SignInText), false); }
-        catch (OperationCanceledException) { if (version != brainsVersion) return; SetClaude("Claude Code for Windows is installed", false); }
+        // A request that was answered meanwhile knows better.
+        catch (BrainError e) { if (version != brainsVersion || ClaudeReady) return; SetClaude(Explain(e), false); if (!Trouble.Lasts(e)) ChecksAgain(tries); }
+        catch (OperationCanceledException) { if (version != brainsVersion || ClaudeReady) return; SetClaude("Claude Code for Windows is installed", false); }
+    }
+
+    /// <summary>Counts the checks of the AI, so that only the last one is done again.</summary>
+    private int checks;
+    private const int MostCheckMs = 600_000;
+
+    /// <summary>The internet may not be there yet when Windows starts, and an outage passes. Until then nothing else would ask again.</summary>
+    private async void ChecksAgain(int tries)
+    {
+        var last = checks;
+        do await Task.Delay((int)Math.Min((long)limits.CheckAgainMs << Math.Min(tries, 10), MostCheckMs));
+        // A request that runs there tells it too.
+        while (last == checks && !ClaudeReady && pool is { Fast.Idle: false });
+        if (last == checks && !ClaudeReady) _ = CheckClaude(tries + 1);
+    }
+
+    /// <summary>The AI answered, the check or a request.</summary>
+    private void Answers(Pool mine)
+    {
+        mine.Strong.Warm();
+        SetClaude(!OnClaude && makeBrains is null ? $"{ModelChoice.ServerName(settings.Model.Server())} is ready with {settings.Model.Model}"
+            : settings.Model.Paid ? "Claude, paid with your API key" : "Claude Code for Windows, signed in", true);
     }
 
     /// <summary>The session for the job's next round: its own, else an idle one. One quick session stays idle and warm for the next sentence.</summary>
@@ -224,7 +249,7 @@ internal sealed partial class Engine
         if (!OnClaude) return e.Message;
         try { if (ClaudeSession.Executable() is null) return InstallText; }
         catch (BrainError cmd) { return cmd.Message; }
-        return Trouble.SignedOut(e) ? e.Message + " " + (settings.Model.Paid ? KeyText : SignInText) : e.Message;
+        return Trouble.SignedOut(e) || settings.Model.Paid && Trouble.Lasts(e) ? e.Message + " " + (settings.Model.Paid ? KeyText : SignInText) : e.Message;
     }
 }
 

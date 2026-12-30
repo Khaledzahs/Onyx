@@ -48,6 +48,8 @@ internal sealed class ScriptedBrain(Func<Turn, Task<string>> plan) : IBrain
     public int AtOnce { get { lock (busy) return busy[1]; } }
     /// <summary>The script of this session. At first all have the same one.</summary>
     public Func<Turn, Task<string>> Plan { get; set; } = plan;
+    /// <summary>What comes before the answer to the start-up check, which counts as no turn.</summary>
+    public Func<CancellationToken, Task> Hello { get; init; } = _ => Task.CompletedTask;
     /// <summary>What the engine is told when it looks for a free session.</summary>
     public bool Idle { get; set; } = true;
     /// <summary>The wait before each line after the first, in milliseconds. A wait before the first belongs in the script.</summary>
@@ -79,7 +81,7 @@ internal sealed class ScriptedBrain(Func<Turn, Task<string>> plan) : IBrain
 
     private async IAsyncEnumerable<string> Answer(string text, Glimpse? picture, string session, int earlier, [EnumeratorCancellation] CancellationToken token)
     {
-        if (Check(text)) { yield return "done"; yield break; }
+        if (Check(text)) { await Hello(token); yield return "done"; yield break; }
         Turn turn;
         lock (turns) turns.Add(turn = new Turn(turns.Count + 1, text, session == "strong") { Session = session, Before = earlier, Picture = picture is null ? null : Encoding.UTF8.GetString(picture.Jpeg) });
         lock (sessions) sessions.Add(session);
