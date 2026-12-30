@@ -153,6 +153,33 @@ internal sealed partial class UiChecks
             });
         });
 
+        await on.Story("what could not be saved has no circle, every page says so, and “Try again” saves it", async () =>
+        {
+            using var owner = await Owner.Start("dark", openMic: false);
+            await owner.Do(() =>
+            {
+                Look.Motion = () => false;
+                var w = Window(owner, "Facts");
+                owner.Settings.Save();
+                var circle = All<Saved>(w.Content).Single();
+                const string Says = "Your changes are not saved";
+                bool Told() => Texts(w.Content).Any(t => t.Text == Says && Seen(t));
+                using (new FileStream(Path.Combine(Settings.Folder, "settings.json"), FileMode.Open, FileAccess.Read, FileShare.Read))
+                {
+                    Set(w.Content, "New fact", "My car is parked at B2"); Click(w.Content, "Add fact");
+                    Expect(owner.Settings.Trouble is not null && circle.Visibility != Visibility.Visible, "it says “Saved”");
+                    Again(w.Content);
+                    Expect(Told(), "the page does not say it");
+                    To(w.Content, "Status"); w.Refresh(); Again(w.Content);
+                    Expect(Told() && Texts(w.Content).Any(t => t.Text.StartsWith(owner.Settings.Trouble!, StringComparison.Ordinal)), "Status does not say why");
+                    To(w.Content, "Facts"); Again(w.Content);
+                }
+                Click(w.Content, "Try again"); Again(w.Content);
+                Expect(!Told() && All<Saved>(w.Content).Single().Visibility == Visibility.Visible, "it is saved, and the page does not say so");
+                Same(new[] { "My car is parked at B2" }, Settings.Load().Facts, "facts");
+            });
+        });
+
         await on.Story("what a voice deletes can be undone in the window, what the window deletes comes back with “put it back”, and not when something else was asked since", async () =>
         {
             using var owner = await Owner.Start("dark");

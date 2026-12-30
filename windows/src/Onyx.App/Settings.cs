@@ -131,6 +131,9 @@ internal sealed partial class Settings
     private static string Twin => File + ".bak";
     private static readonly JsonSerializerOptions Options = new() { WriteIndented = true };
 
+    /// <summary>Why the last save did not reach the disk. Null: it did.</summary>
+    [JsonIgnore] public string? Trouble { get; private set; }
+
     /// <summary>What the owner chose could not be read, and no copy of it is kept yet. So the next save makes one before it writes over it.</summary>
     private bool unread;
 
@@ -230,10 +233,15 @@ internal sealed partial class Settings
             unread = false;
             var all = JsonSerializer.SerializeToUtf8Bytes(this, Options);
             Write(File, all);
+            Trouble = null;
             // Now, and not before the next save: what the owner deleted is gone from both.
             try { Write(Twin, all); } catch (Exception e) { Native.Log("save settings twice", e); }
         }
-        catch (Exception e) { Native.Log("save settings", e); }
+        catch (Exception e)
+        {
+            Native.Log("save settings", e);
+            Trouble = Disk.Full(e) ? "The disk is full, so the settings could not be saved." : "The settings could not be saved. Another program holds their file, or Windows protects it.";
+        }
     }
 
     /// <summary>All of it or nothing: it is on the disk before it takes the place of the one before.</summary>

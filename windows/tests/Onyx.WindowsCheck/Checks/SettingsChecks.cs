@@ -141,10 +141,10 @@ internal sealed class SettingsChecks : ICheck
             // Neither can be read: it runs on what is usual, and the first save keeps what is there.
             File.Delete(At(".bak"));
             Settings s;
-            using (Hold()) { s = Settings.Load(); Expect(s.Words.Count == 0, "read all the same"); s.Save(); }
+            using (Hold()) { s = Settings.Load(); Expect(s.Words.Count == 0, "read all the same"); s.Save(); Expect(s.Trouble is not null, "it says that it was saved"); }
             File.Delete(At(".damaged"));
             s.Save();
-            Expect(File.ReadAllText(At(".damaged")).Contains("Maiz"), "what the owner chose is gone");
+            Expect(s.Trouble is null && File.ReadAllText(At(".damaged")).Contains("Maiz"), "what the owner chose is gone");
         });
 
         await on.Story("Onyx that is started again while it still ends waits for that, and starts; while it runs it only shows itself", async () =>

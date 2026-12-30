@@ -38,7 +38,7 @@ internal sealed partial class Engine
             settings.Known.Change(who.Name, who with { Called = who.Called.Where(c => c != old).ToList() });
             // A rule of before that says the same goes by its number, and the AI knows that.
             if (Called().Find(old).Any(n => Core.Known.Same(n.Name, who.Name))) return false;
-            Say($"OK, “{old}” is no longer {who.Name}.");
+            Say($"OK, “{old}” is no longer {who.Name}.{Unsaved}");
             return true;
         }
         if (Core.Naming.Of(said.Text, settings.Known, Spelling.Ordinary) is not var (called, name)) return false;
@@ -51,7 +51,7 @@ internal sealed partial class Engine
         settings.Known.Call(name, called);
         if (settings.Known.Find(called).Count == 0) return (false, "The list of names is full. Take one out in Settings first.");
         var who = Called().Find(called);
-        return (true, who.Count == 1 ? $"OK, “{called}” is {who[0].Name}." : $"OK. “{called}” is {string.Join(" and ", who.Select(w => w.Name))} now, so I will ask which one.");
+        return (true, who.Count == 1 ? $"OK, “{called}” is {who[0].Name}.{Unsaved}" : $"OK. “{called}” is {string.Join(" and ", who.Select(w => w.Name))} now, so I will ask which one.{Unsaved}");
     }
 
     /// <summary>The names with all that the owner calls them. Rules from before there was this list say some of it, and stay as they are.</summary>

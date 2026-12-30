@@ -57,7 +57,7 @@ internal sealed partial class HudPages
         {
             if (settings.OpenMic == on) return;
             main.SetOpenMic(on);
-            saved.Draw();
+            Mark();
             // From the choice over the whole window.
             if (on) ink.Run(mode.TranslatePoint(new Point(mode.ActualWidth * 0.75, mode.ActualHeight / 2), ink));
         }) { Margin = new Thickness(0, 10, 0, 4) };
@@ -67,7 +67,7 @@ internal sealed partial class HudPages
         return Ruled(new StackPanel { Children = { Named("How it listens", Note("Push to Talk: only while you hold the talk key. Open Mic: all the time, no name needed.")), mode, listens, again } });
     }
 
-    private Border MuteLine() => Ruled(mute = Switch("Mute", Note("Closes the microphone in both modes, until you take it back."), settings.Muted, on => { if (on == settings.Muted) return; main.SetMuted(on, "the settings"); saved.Draw(); }));
+    private Border MuteLine() => Ruled(mute = Switch("Mute", Note("Closes the microphone in both modes, until you take it back."), settings.Muted, on => { if (on == settings.Muted) return; main.SetMuted(on, "the settings"); Mark(); }));
 
     /// <summary>The microphone that is open, for the line under its state.</summary>
     internal static string Using((string? Name, bool Instead) mic) => mic.Name is null ? "" : mic.Instead ? $"{mic.Name}, because the chosen one is not there" : mic.Name;
@@ -76,6 +76,7 @@ internal sealed partial class HudPages
     private IEnumerable<(string Wrong, string Words, string Button, Action Mend, string Page)> Needs()
     {
         var e = main.Engine;
+        if (settings.Trouble is { } trouble) yield return ("Your changes are not saved", trouble + " They hold only until Onyx closes.", "Try again", () => { Keep(); Refresh(); }, "");
         if (!e.ClaudeReady && !Checking) yield return ((settings.Model.Kind == ModelKind.Claude ? "Claude" : "The AI") + " is not ready", e.Claude, "Check again", () => { Take("Mind"); _ = e.CheckClaude(); }, "Mind");
         var st = SpeechSetup.Status;
         void SetUp() { Take("Audio"); speech.Start(); }

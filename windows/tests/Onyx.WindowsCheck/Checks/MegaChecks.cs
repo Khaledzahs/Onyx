@@ -397,6 +397,22 @@ internal sealed class MegaChecks : ICheck
 
         // ---- facts -------------------------------------------------------------------------------------------------
 
+        await Story("a fact or a rule that could not be saved is not told as kept for good", async () =>
+        {
+            var settings = new Settings();
+            settings.Save();
+            using var rig = await Start(new(), _ => "rule \"Always answer in English.\"\nsay \"Got it.\"\ndone", settings, memory: true);
+            using (new FileStream(Path.Combine(Settings.Folder, "settings.json"), FileMode.Open, FileAccess.Read, FileShare.Read))
+            {
+                await rig.Say("remember that my car is parked at B2");
+                Expect(Last(rig).StartsWith("I'll remember: My car is parked at B2. But only until Onyx closes. The settings could not be saved.", StringComparison.Ordinal), Last(rig));
+                await rig.Say("from now on always answer in English");
+                Expect(Last(rig).StartsWith("Got it. But only until Onyx closes. The settings could not be saved.", StringComparison.Ordinal), Last(rig));
+            }
+            await rig.Say("remember that the spare key is with Omar");
+            Expect(Last(rig) == "I'll remember: The spare key is with Omar." && Settings.Load() is { Facts.Count: 2, Rules.Count: 1 }, Last(rig));
+        });
+
         await Story("a fact is kept hands-free, over a restart, and every request has it", async () =>
         {
             Settings.Load().Save();
