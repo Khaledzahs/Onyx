@@ -242,17 +242,21 @@ internal static class SpeechSetup
         catch (Exception e)
         {
             Native.Log("speech install", e);
-            var text = e switch
-            {
-                OnyxError d => d.Message,
-                HttpRequestException or IOException when e is not FileNotFoundException => "Could not download the speech model. Check the internet connection and try again; it goes on where it stopped.",
-                _ => "Could not install the speech model. Try again.",
-            };
+            var text = Why(e);
             lock (gate) error = text;
             Report(progress, new SpeechProgress(engine, SpeechStage.Failed, 0));
             throw new OnyxError(text);
         }
     }
+
+    /// <summary>What the owner is told about an install that failed.</summary>
+    internal static string Why(Exception e) => e switch
+    {
+        OnyxError d => d.Message,
+        _ when Disk.Full(e) => "The disk is full. Free some space and try again; it goes on where it stopped.",
+        HttpRequestException or IOException when e is not FileNotFoundException => "Could not download the speech model. Check the internet connection and try again; it goes on where it stopped.",
+        _ => "Could not install the speech model. Try again.",
+    };
 
     private static void CheckSpace(SpeechModel m, long have)
     {

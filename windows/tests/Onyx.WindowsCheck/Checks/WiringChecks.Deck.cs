@@ -136,6 +136,42 @@ internal sealed partial class UiChecks
                     await app.Until(() => app.Main.Learning is null, "the end of the voice lesson");
                 }));
 
+                await on.Story("under a game that fills its screen the dashboard makes no pictures and measures nothing, and goes on after it", () => Wired(new ScriptedBrain(_ => "say \"It is 18 degrees.\"\ndone"), async app =>
+                {
+                    var deck = Open(app);
+                    var (game, asked, measure, holo) = (false, 0, deck.Measure, Get(deck, "holo")!);
+                    var last = holo.GetType().GetField("last", Any)!;
+                    deck.Measure = () => { asked++; return measure(); };
+                    bool Pictures() => ((Pacer)Get(deck, "beat")!).On;
+                    bool Meter() => ((DispatcherTimer)Get(deck, "meter")!).IsEnabled;
+                    bool Ball() => ((DispatcherTimer)Get(Get(app.Main, "pages")!, "beat")!).IsEnabled;
+                    await app.Until(() => Pictures() && Meter() && asked > 0, "the pictures");
+                    Put(app.Main, "locked", true);
+                    await app.Until(() => !Pictures() && !Meter(), "the end of the pictures on a locked PC");
+                    Put(app.Main, "locked", false);
+                    await app.Until(() => Pictures() && Meter(), "the pictures after it");
+                    // What fills the screen covers it, and what leaves the taskbar free or fills another screen does not.
+                    var screen = Native.MonitorFromWindow(new System.Windows.Interop.WindowInteropHelper(deck).Handle, Native.MONITOR_DEFAULTTONEAREST);
+                    var info = new Native.MONITORINFO { cbSize = System.Runtime.InteropServices.Marshal.SizeOf<Native.MONITORINFO>() };
+                    Expect(Native.GetMonitorInfoW(screen, ref info) && info.rcMonitor is var all && Hello.Fills(all, screen) && !Hello.Fills(all with { Bottom = all.Bottom - 48 }, screen)
+                        && !Hello.Fills(all with { Left = all.Right, Right = 2 * all.Right - all.Left }, screen), "what covers it");
+                    deck.Covered = () => game;
+                    game = true;
+                    await app.Until(() => !Pictures() && !Meter() && !(bool)Get(deck, "beatsOrShows")!, "the end of the pictures");
+                    await Task.Delay(300);
+                    asked = 0; last.SetValue(holo, double.NaN);
+                    // Each step of a request comes by here.
+                    deck.Refresh(); deck.Go("Settings");
+                    await Task.Delay(1200);
+                    Expect(!Ball(), "the orb of the page Status moves");
+                    deck.Go(null);
+                    await Task.Delay(2300);
+                    Expect(asked == 0 && double.IsNaN((double)last.GetValue(holo)!) && !Pictures(), $"measured {asked} times, or it draws");
+                    game = false;
+                    await app.Until(() => Pictures() && Meter() && asked > 0 && (bool)Get(deck, "beatsOrShows")!, "the pictures again");
+                    deck.Go("Settings");
+                    await app.Until(Ball, "the orb of the page Status");
+                }));
                 await on.Story("the dashboard shows the values that the PC gives, on every size of screen, and nothing is cut", () => Wired(new ScriptedBrain(_ => "say \"It is 18 degrees.\"\ndone"), async app =>
                 {
                     var deck = Open(app);
@@ -283,6 +319,12 @@ internal sealed partial class UiChecks
                         Expect(picture.ActualWidth > 150 && Math.Abs(picture.ActualWidth / picture.ActualHeight - 16.0 / 9) < 0.03 && System.Windows.Rect.Inflate(Place(picture, content), 0.5, 0.5).Contains(Place(marks, content)), $"the picture is at {Place(picture, content)}, the marks at {Place(marks, content)}");
                         Expect(Cut(content) is { Count: 0 }, "outside: " + string.Join("; ", Cut(content)));
                         Shoot(content, Path.Combine(folder, "deck-camera.png"));
+                        // As after another text size or contrast theme, which build the dashboard again while the camera goes on.
+                        ((Action)typeof(Look).GetField("Changed", Any)!.GetValue(null)!)();
+                        await app.Until(() => deck.Content != content, "the new dashboard");
+                        content = (FrameworkElement)deck.Content;
+                        await app.Until(() => { ((Action<Seeing>)Get(sight, "Saw")!)(seen); return Texts(content).Contains("OPEN PALM"); }, "the picture again");
+                        Expect(((Image)Get(deck, "picture")!).Source is not null, "the picture stays empty");
                     }
                     finally { Put(sight, "reader", null); }
                     deck.Refresh();

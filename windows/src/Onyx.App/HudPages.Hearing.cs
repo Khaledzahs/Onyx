@@ -53,7 +53,7 @@ internal sealed partial class HudPages
         {
             if (fillingMics || micPick.SelectedItem is not ComboBoxItem { Tag: var tag }) return;
             main.SetMic(tag as string);
-            saved.Draw();
+            Mark();
         };
         micMend = Press("Open privacy settings", MicrophoneSettings);
         return Line("Microphone", mic = Note(""), new Grid { Children = { micPick, micMend } });

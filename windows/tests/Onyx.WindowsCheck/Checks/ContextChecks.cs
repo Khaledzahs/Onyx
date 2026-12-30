@@ -194,7 +194,7 @@ internal sealed class ContextChecks : ICheck
         await on.Story("the logs of all this hold nothing that was read", () =>
         {
             // A name that a message went to is kept in the settings on purpose.
-            foreach (var file in Directory.GetFiles(folder, "*", SearchOption.AllDirectories).Where(f => Path.GetFileName(f) != "settings.json"))
+            foreach (var file in Directory.GetFiles(folder, "*", SearchOption.AllDirectories).Where(f => Path.GetFileName(f) is not ("settings.json" or "settings.json.bak")))
                 foreach (var word in new[] { "Maiz", "maze", Secret, "running", "party" })
                     Expect(!File.ReadAllText(file).Contains(word, StringComparison.OrdinalIgnoreCase), $"{Path.GetFileName(file)} holds “{word}”");
             return Task.CompletedTask;

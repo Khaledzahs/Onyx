@@ -95,7 +95,7 @@ internal sealed partial class HudPages : ContentControl
     private Grid Build()
     {
         speech?.Detach();
-        speech = new SpeechSetupPanel(main, () => saved.Draw());
+        speech = new SpeechSetupPanel(main, Mark);
         hooks = new TextBlock { TextWrapping = TextWrapping.Wrap, Foreground = Look.Warn, Margin = new Thickness(0, 16, 0, 0) };
         (saved, ink) = (new Saved(), new Ink());
         var all = new Grid { Children = { welcome ? Welcome() : Places(), ink }, LayoutTransform = new ScaleTransform(Look.Zoom, Look.Zoom), UseLayoutRounding = true };
@@ -397,7 +397,10 @@ internal sealed partial class HudPages : ContentControl
     }
 
     /// <summary>Keeps what was changed, and says so.</summary>
-    private void Keep() { main.Save(); saved.Draw(); }
+    private void Keep() { main.Save(); Mark(); }
+
+    /// <summary>Says that it is saved, if it is. What is wrong stands above the page (<see cref="Needs"/>).</summary>
+    private void Mark() { if (settings.Trouble is null) saved.Draw(); else Refresh(); }
 
     /// <summary>What shows, and only that: the engine calls this at every step of a request.</summary>
     public void Refresh()

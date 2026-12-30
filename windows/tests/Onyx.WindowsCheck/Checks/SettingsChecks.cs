@@ -1,4 +1,5 @@
 using System.IO;
+using System.Net.Http;
 using Onyx.App;
 using Onyx.Core;
 using static Onyx.WindowsCheck.Headless;
@@ -18,6 +19,8 @@ internal sealed class SettingsChecks : ICheck
             File.WriteAllText(Path.Combine(Settings.Folder, "settings.json"), json);
             return Settings.Load();
         }
+
+        static string At(string end = "") => Path.Combine(Settings.Folder, "settings.json" + end);
 
         await on.Story("a new owner starts with these settings", () =>
         {
@@ -102,10 +105,90 @@ internal sealed class SettingsChecks : ICheck
         await on.Story("a damaged file is kept beside the new one", () =>
         {
             const string half = """{"theme":"dark","words":["Maiz" """;
+            // As an older version left it, which kept no second one.
+            File.Delete(At(".bak"));
             Expect(Load(half).Words.Count == 0, "a damaged file was read");
             new Settings().Save();
-            var kept = Path.Combine(Settings.Folder, "settings.json.damaged");
+            var kept = At(".damaged");
             Expect(File.Exists(kept) && File.ReadAllText(kept) == half, "what the owner chose is gone");
+            return Task.CompletedTask;
+        });
+
+        await on.Story("after a power cut that left the file empty or full of nothing, what the owner chose is still there, and what they deleted is not", () =>
+        {
+            foreach (var bad in new[] { "", "null", new string('\0', 900) })
+            {
+                var s = new Settings { Welcomed = true, Theme = "light" };
+                s.AddRule("Answer in English"); s.AddFact("My car is parked at B2"); s.AddFact("The spare key is with Torvenko");
+                s.DropFact("My car is parked at B2");
+                Same(File.ReadAllText(At()), File.ReadAllText(At(".bak")), "the second one");
+                Expect(Load(bad) is { Welcomed: true, Theme: "light", Rules: ["Answer in English"], Facts: ["The spare key is with Torvenko"] }, $"“{bad.Trim('\0')}”: something was lost");
+                Expect(!Settings.CopiesWithSecrets().Contains(At(".bak")), "the owner is asked to delete it");
+            }
+            return Task.CompletedTask;
+        });
+
+        await on.Story("a file that another program holds at the start is waited for, and never written over unread", async () =>
+        {
+            void Good() => Load("""{"theme":"light","picturesSet":true,"words":["Maiz"]}""").Save();
+            FileStream Hold() => new(At(), FileMode.Open, FileAccess.ReadWrite, FileShare.None);
+            Good();
+            var held = Hold();
+            var free = Task.Run(async () => { await Task.Delay(400); held.Dispose(); });
+            Expect(Settings.Load().Words is ["Maiz"], "it did not wait");
+            await free;
+            using (Hold()) Expect(Settings.Load().Words is ["Maiz"], "the second one was not taken");
+            // Neither can be read: it runs on what is usual, and the first save keeps what is there.
+            File.Delete(At(".bak"));
+            Settings s;
+            using (Hold()) { s = Settings.Load(); Expect(s.Words.Count == 0, "read all the same"); s.Save(); Expect(s.Trouble is not null, "it says that it was saved"); }
+            File.Delete(At(".damaged"));
+            s.Save();
+            Expect(s.Trouble is null && File.ReadAllText(At(".damaged")).Contains("Maiz"), "what the owner chose is gone");
+        });
+
+        await on.Story("Onyx that is started again while it still ends waits for that, and starts; while it runs it only shows itself", async () =>
+        {
+            var (name, shown) = ("Local\\Onyx check " + Guid.NewGuid(), 0);
+            using var ends = new ManualResetEventSlim();
+            var ready = new TaskCompletionSource<Action>();
+            // The first one has the mutex on its own thread, as the app has, and gives it up only by ending.
+            var first = new Thread(() =>
+            {
+                using var mutex = new Mutex(true, name);
+                using var signal = new EventWaitHandle(false, EventResetMode.AutoReset, name + " show");
+                ready.SetResult(Onyx.App.Program.Listen(signal, () => Interlocked.Increment(ref shown)));
+                ends.Wait();
+            });
+            first.Start();
+            var leave = await ready.Task;
+            async Task<bool> Second(double patience)
+            {
+                var got = new TaskCompletionSource<bool>();
+                new Thread(() => { using var mutex = new Mutex(true, name, out var alone); got.SetResult(alone || !Onyx.App.Program.Shown(mutex, name + " show", TimeSpan.FromSeconds(patience))); }).Start();
+                return await got.Task;
+            }
+            Expect(!await Second(10), "two run at once");
+            for (var n = 0; n < 100 && shown == 0; n++) await Task.Delay(20);
+            Expect(shown == 1, "it did not show itself");
+            leave();
+            await Task.Delay(200);
+            Expect(!await Second(0.2), "it did not wait for its end");
+            var next = Second(10);
+            await Task.Delay(300);
+            Expect(!next.IsCompleted, "it gave up at once, and then none runs");
+            ends.Set();
+            Expect(await next && shown == 1, "it did not start after the end of the other one");
+        });
+
+        await on.Story("a full disk is no trouble with the internet", () =>
+        {
+            Exception? full = null;
+            using (var file = new FileStream(Path.Combine(folder, "large"), FileMode.Create, FileAccess.Write, FileShare.None, 1, FileOptions.DeleteOnClose))
+                try { file.SetLength(new DriveInfo(folder).TotalSize * 2); } catch (IOException e) { full = e; }
+            Expect(full is not null, "it fits");
+            Expect(SpeechSetup.Why(full!).StartsWith("The disk is full", StringComparison.Ordinal), $"0x{full!.HResult:X}: {SpeechSetup.Why(full)}");
+            Expect(SpeechSetup.Why(new IOException("reset")).Contains("internet") && SpeechSetup.Why(new HttpRequestException()).Contains("internet"), "the internet");
             return Task.CompletedTask;
         });
 

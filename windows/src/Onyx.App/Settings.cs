@@ -127,15 +127,55 @@ internal sealed partial class Settings
     /// <summary>The headless checks keep their settings, logs and models apart from the owner's.</summary>
     public static void UseFolder(string root) { Home = root; Folder = Path.Combine(root, "roaming"); LocalFolder = Path.Combine(root, "local"); taiba = Path.Combine(root, "taiba"); Shelves = new[] { "Desktop", "Documents", "Downloads" }.Select(n => Path.Combine(root, n)).ToArray(); Site = Path.Combine(root, "site"); }
     private static string File => Path.Combine(Folder, "settings.json");
+    /// <summary>The same once more, written after it. It is for a file that a power cut or a crash left empty or broken.</summary>
+    private static string Twin => File + ".bak";
     private static readonly JsonSerializerOptions Options = new() { WriteIndented = true };
+
+    /// <summary>Why the last save did not reach the disk. Null: it did.</summary>
+    [JsonIgnore] public string? Trouble { get; private set; }
+
+    /// <summary>What the owner chose could not be read, and no copy of it is kept yet. So the next save makes one before it writes over it.</summary>
+    private bool unread;
 
     public string HotkeyName => Desktop.Talk(Hotkey).Name;
 
     public static Settings Load()
     {
+        if (!System.IO.File.Exists(File)) return new Settings();
+        if (Read(File, out var broken) is { } s) return s;
+        var second = Read(Twin, out _);
+        if (second is not null) AppLog.Info("settings", "taken from the second file");
+        s = second ?? new Settings();
+        // The next save writes over it, and what the owner chose may still be read from it by hand.
+        s.unread = (broken || second is null) && !Aside();
+        return s;
+    }
+
+    /// <summary>Keeps what is there now beside it.</summary>
+    private static bool Aside()
+    {
+        try { if (System.IO.File.Exists(File)) System.IO.File.Copy(File, File + ".damaged", true); return true; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Native.Log("settings copy", e); return false; }
+    }
+
+    /// <summary>The words in a file. A backup or a virus scanner may hold it for a moment, so it tries for a second.</summary>
+    private static string Text(string file)
+    {
+        for (var tries = 10; ; tries--)
+            try { return System.IO.File.ReadAllText(file); }
+            catch (Exception e) when (tries > 0 && e is IOException or UnauthorizedAccessException) { Thread.Sleep(100); }
+    }
+
+    /// <param name="broken">It could be read, and holds no settings.</param>
+    private static Settings? Read(string file, out bool broken)
+    {
+        broken = false;
         try
         {
-            if (System.IO.File.Exists(File) && JsonSerializer.Deserialize<Settings>(System.IO.File.ReadAllText(File), Options) is { } s)
+            if (!System.IO.File.Exists(file)) return null;
+            var text = Text(file);
+            broken = true;
+            if (JsonSerializer.Deserialize<Settings>(text, Options) is { } s)
             {
                 if (!Desktop.TalkKeys.Any(k => k.Id == s.Hotkey)) s.Hotkey = Desktop.DefaultTalkKey;
                 if (!Desktop.TypeCombos.Any(c => c.Id == s.TypeHotkey)) s.TypeHotkey = Desktop.TypeCombos[0].Id;
@@ -155,13 +195,8 @@ internal sealed partial class Settings
                 return s;
             }
         }
-        catch (Exception e)
-        {
-            Native.Log("settings", e);
-            // The next save writes over it, and what the owner chose may still be read from it by hand.
-            try { System.IO.File.Copy(File, File + ".damaged", true); } catch (Exception) { }
-        }
-        return new Settings();
+        catch (Exception e) { Native.Log("settings", e); }
+        return null;
     }
 
     /// <summary>Why these words cannot be a rule, or null. Rules go to the AI with every request.</summary>
@@ -194,10 +229,26 @@ internal sealed partial class Settings
         try
         {
             Directory.CreateDirectory(Folder);
-            var temp = File + ".tmp";
-            System.IO.File.WriteAllText(temp, JsonSerializer.Serialize(this, Options));
-            System.IO.File.Move(temp, File, true);
+            if (unread && !Aside()) throw new IOException("what is there was never read");
+            unread = false;
+            var all = JsonSerializer.SerializeToUtf8Bytes(this, Options);
+            Write(File, all);
+            Trouble = null;
+            // Now, and not before the next save: what the owner deleted is gone from both.
+            try { Write(Twin, all); } catch (Exception e) { Native.Log("save settings twice", e); }
         }
-        catch (Exception e) { Native.Log("save settings", e); }
+        catch (Exception e)
+        {
+            Native.Log("save settings", e);
+            Trouble = Disk.Full(e) ? "The disk is full, so the settings could not be saved." : "The settings could not be saved. Another program holds their file, or Windows protects it.";
+        }
+    }
+
+    /// <summary>All of it or nothing: it is on the disk before it takes the place of the one before.</summary>
+    private static void Write(string file, byte[] all)
+    {
+        var temp = File + ".tmp";
+        using (var f = new FileStream(temp, FileMode.Create, FileAccess.Write, FileShare.None)) { f.Write(all); f.Flush(true); }
+        System.IO.File.Move(temp, file, true);
     }
 }

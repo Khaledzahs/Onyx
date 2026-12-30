@@ -61,7 +61,7 @@ internal sealed partial class Engine
         else if (!said.Sure && said.Near != Nearby.Quiet) return false;
         else if (settings.Rules.Contains(Standing.Quieter) && Standing.Speaks(said.Text)) (fact, does) = (false, () => { settings.DropRule(Standing.Quieter); return "OK, I talk again."; });
         else if (Lasting.Fact(said.Text) is { } news) does = () => Keep(news);
-        else if ((JustKept(said.Text) ?? (Lasting.Gone(said.Text, settings.Facts) is { } n ? settings.Facts[n] : null)) is { } old) does = () => { settings.DropFact(old); newest = null; return $"Forgotten: {old}."; };
+        else if ((JustKept(said.Text) ?? (Lasting.Gone(said.Text, settings.Facts) is { } n ? settings.Facts[n] : null)) is { } old) does = () => { settings.DropFact(old); newest = null; return $"Forgotten: {old}.{Unsaved}"; };
         else return false;
         var j = Make(said);
         (j.Reply, j.Fact, j.Mark.Lane, j.Times) = (does, fact, "instant", heardAt);
@@ -84,8 +84,11 @@ internal sealed partial class Engine
         if (Lasting.Refused(fact) is { } no) return no;
         fact = Recall.Clean(fact);
         settings.AddFact(fact); newest = (fact, clock.ElapsedMilliseconds);
-        return $"I'll remember: {fact}.";
+        return $"I'll remember: {fact}.{Unsaved}";
     }
+
+    /// <summary>What the owner has to know with it when the disk did not take what they asked to have kept.</summary>
+    private string Unsaved => settings.Trouble is { } trouble ? $" But only until Onyx closes. {trouble}" : "";
 
     // ---- Mega --------------------------------------------------------------------------------------------------
 

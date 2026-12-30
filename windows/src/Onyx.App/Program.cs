@@ -26,19 +26,7 @@ internal static class Program
         TaskScheduler.UnobservedTaskException += (_, e) => { Log("task", e.Exception); e.SetObserved(); };
 
         using var mutex = new Mutex(true, MutexName, out var first);
-        if (!first)
-        {
-            // Onyx runs already. Started again, it opens the console of the running one. This process was just started
-            // by the owner, so it may hand the right to come to the front over to the running one.
-            try
-            {
-                AllowSetForegroundWindow(ASFW_ANY);
-                using var show = EventWaitHandle.OpenExisting(ShowName);
-                show.Set();
-            }
-            catch (Exception e) { Log("second start", e); }
-            return 0;
-        }
+        if (!first && Shown(mutex, ShowName, TimeSpan.FromSeconds(10))) return 0;
         AppLog.Info("start", $"Onyx {typeof(Program).Assembly.GetName().Version} on {Environment.OSVersion.VersionString}, {System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture}");
         ClaudeSession.Diagnostics = text => AppLog.Info("claude", text);
         using var signal = new EventWaitHandle(false, EventResetMode.AutoReset, ShowName);
@@ -53,13 +41,47 @@ internal static class Program
         };
         app.Startup += (_, _) => main.Start();
         // Without this line in the log, an Onyx that is gone was ended from outside.
-        app.Exit += (_, _) => { AppLog.Info("quit", "by the owner or Windows"); main.Dispose(); };
+        var leave = Listen(signal, () => app.Dispatcher.BeginInvoke(main.OpenDeck));
+        app.Exit += (_, _) => { leave(); AppLog.Info("quit", "by the owner or Windows"); main.Dispose(); };
+        return app.Run();
+    }
+
+    /// <summary>
+    /// Onyx runs already. Started again, it opens the console of the running one (true). This process was just started by the owner, so it may hand the right
+    /// to come to the front over to the running one. One that ends already no longer listens: this waits until it is gone, and starts (false).
+    /// </summary>
+    internal static bool Shown(Mutex mutex, string name, TimeSpan patience)
+    {
+        try
+        {
+            for (var waits = Stopwatch.StartNew(); waits.Elapsed < patience;)
+            {
+                if (EventWaitHandle.TryOpenExisting(name, out var show))
+                {
+                    using (show) { AllowSetForegroundWindow(ASFW_ANY); show.Set(); }
+                    return true;
+                }
+                if (mutex.WaitOne(100)) return false;
+            }
+            AppLog.Info("second start", "the other one neither shows itself nor ends");
+        }
+        // It ended without giving it back, as every Onyx does.
+        catch (AbandonedMutexException) { return false; }
+        catch (Exception e) { Log("second start", e); }
+        return true;
+    }
+
+    /// <summary>Waits for another start, on a thread of its own. What it returns ends that, and from then on another start finds nobody to show.</summary>
+    internal static Action Listen(EventWaitHandle signal, Action shows)
+    {
+        var leaves = false;
         var waiter = new Thread(() =>
         {
-            while (signal.WaitOne()) app.Dispatcher.BeginInvoke(main.OpenDeck);
+            while (signal.WaitOne() && !Volatile.Read(ref leaves)) shows();
         }) { IsBackground = true, Name = "Onyx second start" };
         waiter.Start();
-        return app.Run();
+        // Windows forgets the name only when nobody waits on it any more.
+        return () => { Volatile.Write(ref leaves, true); signal.Set(); waiter.Join(1000); signal.Dispose(); };
     }
 }
 

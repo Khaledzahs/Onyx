@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
+using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Threading;
 using Onyx.Core;
@@ -33,11 +34,13 @@ internal sealed partial class Deck : Window
     private readonly Machine machine = new();
     /// <summary>Asks the PC how busy it is. A field, so that a check can say it.</summary>
     internal Func<Load> Measure;
-    private bool measuring, showing;
+    /// <summary>Nobody can see this window, though it is open. A field, so that a check can say it.</summary>
+    internal Func<bool> Covered;
+    private bool measuring, showing, covered;
 
     public Deck(Main main)
     {
-        (this.main, Measure, beat) = (main, machine.Now, new(Move));
+        (this.main, Measure, Covered, beat) = (main, machine.Now, () => main.Away || Hello.Over(new WindowInteropHelper(this).Handle), new(Move));
         Look.Reread();
         (Title, WindowStartupLocation, Width, Height, MinWidth, MinHeight) = ("Onyx", WindowStartupLocation.Manual, Wide, High, 420, 340);
         (FontFamily, FontSize, UseLayoutRounding) = (Look.Head, 13, true);
@@ -46,13 +49,13 @@ internal sealed partial class Deck : Window
         All();
         void Again() => Dispatcher.BeginInvoke(All);
         Look.Changed += Again;
-        second.Tick += (_, _) => Tick();
+        second.Tick += (_, _) => Pace();
         meter.Tick += (_, _) => level.Show(main.Level, main.Microphone.Live);
         SizeChanged += (_, _) => Stood();
         LocationChanged += (_, _) => Stood();
         IsVisibleChanged += (_, _) => Pace();
         StateChanged += (_, _) => Pace();
-        Activated += (_, _) => main.Redraw();
+        Activated += (_, _) => { Pace(); main.Redraw(); };
         Deactivated += (_, _) => { Release(); Keep(); main.Redraw(); };
         if (main.Sight is { } eye) eye.Saw += Saw;
         SourceInitialized += (_, _) => { Look.Protect(this, main.Settings.Sight); Edges(); };
@@ -123,10 +126,14 @@ internal sealed partial class Deck : Window
     /// <summary>Pictures only while somebody can see the sphere. Whether the window has the keyboard makes no difference.</summary>
     private void Pace()
     {
-        var shown = IsVisible && WindowState != WindowState.Minimized;
+        // The clock goes on under a game or a locked screen: it notices when that is over.
+        second.IsEnabled = IsVisible && WindowState != WindowState.Minimized;
+        covered = second.IsEnabled && Covered();
+        var shown = second.IsEnabled && !covered;
         beat.On = shown && page is null && Look.Motion();
+        (page as HudPages)?.Still(covered);
         motes.Visibility = Plays ? Visibility.Visible : Visibility.Collapsed;
-        beatsOrShows = second.IsEnabled = meter.IsEnabled = shown;
+        beatsOrShows = meter.IsEnabled = shown;
         if (shown) Tick();
     }
 

@@ -56,7 +56,7 @@ internal sealed partial class Engine
         if (Settings.Unfit(rule) is { } unfit) { j.Refused = ""; j.Trail.Add("failed: " + unfit); return ++j.Unkept == 1; }
         var gone = settings.Rules.Where(r => Standing.Replaces(rule, r)).ToList();
         j.Ruled = true;
-        if (settings.AddRule(rule)) j.Trail.Add("kept for good: " + Prompt.Quote(rule, Standing.Longest) + (gone.Count > 0 ? ", in place of " + string.Join(" and ", gone.Select(g => Prompt.Quote(g, Standing.Longest))) : ""));
+        if (settings.AddRule(rule)) j.Trail.Add("kept for good: " + Prompt.Quote(rule, Standing.Longest) + (gone.Count > 0 ? ", in place of " + string.Join(" and ", gone.Select(g => Prompt.Quote(g, Standing.Longest))) : "") + Unsaved);
         else if (settings.Rules.Count < Standing.Most) j.Trail.Add("this rule is kept already");
         else { j.Ruled = false; j.Refused = rule; j.Trail.Add($"failed: {Standing.Most} rules are kept already. Say that one has to go first"); return ++j.Unkept == 1; }
         j.Unkept = 0;
@@ -82,8 +82,8 @@ internal sealed partial class Engine
         return false;
     }
 
-    /// <summary>The owner never hears a yes to a rule that was not kept.</summary>
-    private static string? Kept(Job j, string? say) => j.Unkept < 2 ? say
+    /// <summary>The owner never hears a yes to a rule that was not kept, nor one that is not saved without a word of it.</summary>
+    private string? Kept(Job j, string? say) => j.Unkept < 2 ? j.Ruled && Unsaved is { Length: > 0 } only && say?.Contains(only.Trim(), StringComparison.Ordinal) != true ? (say ?? "OK.") + only : say
         : (j.Refused.Length > 0 ? $"Not kept as a rule: {Prompt.Quote(j.Refused, 80)}." : "That rule stays.") + (Loud(j) ? " There is other sound, so begin with “Onyx”." : "");
 
     // ---- closing without saving --------------------------------------------------------------------------------
