@@ -473,8 +473,8 @@ internal sealed class OpenMic
     private void Stranger(Cue kind, int mine, Reading got)
     {
         if (ear.Held) return;
-        stranger = ear.Request;
-        Voice(false, false);
+        // Too short to tell is no news in the middle of a request: it may be the owner's until it is over.
+        if (got.Who != Whose.Unsure || kind == Cue.Second) { stranger = ear.Request; Voice(false, false); }
         if (kind == Cue.Partial) return;
         if (kind == Cue.First) { Do(ear.Got(mine, false, "")); return; }
         // The name alone is too short to tell a voice by, and it asks for nothing: the request after it is judged by its own sound.
