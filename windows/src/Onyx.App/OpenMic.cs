@@ -578,9 +578,10 @@ internal sealed class OpenMic
 
     /// <summary>
     /// The words of the talk key when they need no reading after it: the owner went quiet with the key still down, so all of its sound was read twice as a
-    /// request of hands-free is, and no voice came since. Null: the take is read once the key is up, as for a voice that is not surely theirs.
+    /// request of hands-free is, and no voice came since. Null: the take is read once the key is up, as for a voice that is not surely theirs
+    /// or sound that was not listened to.
     /// </summary>
-    public Reading? Ready => ear.Held && read2 is not null && ear.Words is { Length: > 0 } words && last is { Lost: false, Who: null or Whose.Owner } ? last with { Text = words } : null;
+    public Reading? Ready => ear.Whole && read2 is not null && ear.Words is { Length: > 0 } words && last is { Lost: false, Who: null or Whose.Owner } ? last with { Text = words } : null;
 
     /// <summary>The key is up, or it was no talk. Gives the times of its words once they are known.</summary>
     public Func<string, Times>? Release()

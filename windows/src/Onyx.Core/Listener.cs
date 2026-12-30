@@ -88,6 +88,8 @@ public sealed class Listener(Func<string, bool> quick)
     public double LastVoice => ear.LastVoice ?? 0;
     /// <summary>Changes with every <see cref="Cue.Began"/> and when the request is over. A reading belongs to the turn it was asked in.</summary>
     public int Turn { get; private set; }
+    /// <summary>The key is down, and all of its sound so far was listened to. False: Onyx's own voice still played, or the microphone changed.</summary>
+    public bool Whole => Held && used <= keyFrom;
     /// <summary>Counts requests: it stays the same while more speech joins one.</summary>
     public int Request { get; private set; }
     public string? Words { get; private set; }

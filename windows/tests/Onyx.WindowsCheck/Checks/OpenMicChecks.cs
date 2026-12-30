@@ -1451,6 +1451,23 @@ internal sealed class OpenMicChecks : ICheck
             Same(Array.Empty<string>(), room.Did, "steps");
         });
 
+        await on.Story("the talk key over its own voice: words that were said before it was silent are in the recording only, so that is read", async () =>
+        {
+            using var room = await Room.Open(Desk());
+            room.Speaking = (true, "The weather is fine.");
+            await room.Quiet(0.5);
+            await room.Rig.Do(e => { room.Mic.Hold(); e.BeginListening(); });
+            room.Speaking = room.Speaking with { Now = false };
+            await room.Say("don't send the letter", 0.6);
+            Expect(await room.Rig.Get(_ => room.Mic.Ready?.Text) is null or "don't send the letter", "only a part of it counts: " + await room.Rig.Get(_ => room.Mic.Ready?.Text));
+            // The next hold has all of its sound again.
+            await room.Rig.Do(e => { room.Mic.Release(); e.EndListening(null); });
+            await room.Quiet(1);
+            await room.Rig.Do(e => { room.Mic.Hold(); e.BeginListening(); });
+            await room.Say("open the mail", 0.6);
+            Expect(await room.Rig.Get(_ => room.Mic.Ready?.Text) == "open the mail", "it is read once more: " + await room.Rig.Get(_ => room.Mic.Ready?.Text));
+        });
+
         await on.Story("the talk key: a request that was being said to hands-free belongs to it, and nothing acts before it is up", async () =>
         {
             using var room = await Room.Open(Desk());
