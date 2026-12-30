@@ -953,6 +953,39 @@ internal sealed class OpenMicChecks : ICheck
             Expect(await room.Rig.Get(e => e.Question is null), "a stop is not obeyed");
         });
 
+        await on.Story("only the owner's voice: a first word too short to know, a breath and the rest are one request, and such a word alone is none", async () =>
+        {
+            foreach (var gap in new[] { 0.3, 0.45, 0.6 })
+            {
+                using var room = await Room.Open(Desk());
+                room.Decode = 0.06;
+                room.Hears = words => new(words, Who: words.Split(' ').Length < 2 ? Whose.Unsure : Whose.Owner);
+                await room.Say("mute", 2.5);
+                Expect(room.Did.Count == 0 && room.Mic.Ignored is not null, "a word that nobody knows is done, or nothing says that it was left alone: " + string.Join(", ", room.Did));
+                await room.Say("don't", gap);
+                await room.Say("send the letter to Omar", 2.5);
+                await room.Idle();
+                Same(new[] { "don't send the letter to Omar" }, room.Asked, $"requests, {gap} s after the first word");
+            }
+        });
+
+        await on.Story("only the owner's voice: while a sentence is too short to know the voice it is the owner's, so no answer starts over it", async () =>
+        {
+            using var room = await Room.Open(Desk());
+            room.Decode = 0.06;
+            room.Hears = words => new(words, Who: words.Any(char.IsLower) ? words.Split(' ').Length < 4 ? Whose.Unsure : Whose.Owner : Whose.Other);
+            foreach (var (word, after) in new[] { ("what", 0.04), ("is", 0.5), ("the", 0.04), ("weather", 0.04), ("today", 0.04) })
+            {
+                await room.Say(word, after);
+                Expect(await room.Rig.Get(_ => room.Mic.Talking), $"nobody talks after “{word}”");
+            }
+            await room.Quiet(2.5);
+            Same(new[] { "what is the weather today" }, room.Asked, "requests");
+            // Plainly somebody else still holds nothing up.
+            await room.Say("AND SO WE WENT", 0.04);
+            Expect(!await room.Rig.Get(_ => room.Mic.Talking), "an answer waits for somebody else");
+        });
+
         await on.Story("the voice is learned once, kept encrypted, and from then on every reading goes by it", async () =>
         {
             const int Hz = 16000;

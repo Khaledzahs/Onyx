@@ -130,6 +130,8 @@ internal sealed class OpenMic
     /// <summary>The words of the request with this number that were cut off its sound (<see cref="Cue.Cut"/>). Null: they could not be read.</summary>
     private (int Request, Task<string?> Words) parts;
     private Reading? last;
+    /// <summary>All of the open request so far, too short to know the voice by. Whether it was the owner's is asked once the pause after it is over.</summary>
+    private Reading? unsure;
     private string? trouble;
     /// <summary>The request with this number began with the name.</summary>
     private int named;
@@ -306,7 +308,7 @@ internal sealed class OpenMic
                 Read(cue);
                 break;
             case Cue.Second: Read(cue); break;
-            case Cue.Act: Act(ear.Words!); break;
+            case Cue.Act: if (unsure is { } got) Stranger(cue, ear.Turn, got); else Act(ear.Words!); break;
             case Cue.Missed or Cue.Endless:
                 var called = Called;
                 if (cue == Cue.Missed) Drop("no words", "I heard you but could not make out the words.", "Say it again, a little closer to the microphone."); else Drop("too long", "That went on for too long.", "Say it in parts.");
@@ -329,7 +331,7 @@ internal sealed class OpenMic
     }
 
     /// <summary>Readings that were asked for before this moment say nothing any more. One that waits for the engine need not even start.</summary>
-    private void NextTurn() { turn.Cancel(); turn = new(); read1 = read2 = null; last = null; sofar = ""; }
+    private void NextTurn() { turn.Cancel(); turn = new(); read1 = read2 = null; last = unsure = null; sofar = ""; }
 
     private void Forget() { ear.Clear(); NextTurn(); Voice(false, false); }
 
@@ -474,11 +476,13 @@ internal sealed class OpenMic
     {
         if (ear.Held) return;
         // Too short to tell is no news in the middle of a request: it may be the owner's until it is over.
-        if (got.Who != Whose.Unsure || kind == Cue.Second) { stranger = ear.Request; Voice(false, false); }
+        if (got.Who != Whose.Unsure) { stranger = ear.Request; Voice(false, false); }
         if (kind == Cue.Partial) return;
         if (kind == Cue.First) { Do(ear.Got(mine, false, "")); return; }
         // The name alone is too short to tell a voice by, and it asks for nothing: the request after it is judged by its own sound.
         if (got.Who == Whose.Unsure && !Others && !Over && named != ear.Request && OpenTalk.Calls(got.Text)) { named = ear.Request; Loud?.Invoke(); ear.Clear(); NextTurn(); Named(); return; }
+        // "Don't ... send it": the first word waits for the rest as long as any other, and then all of it is judged by its sound. Alone it never acts.
+        if (got.Who == Whose.Unsure && kind == Cue.Second && !string.IsNullOrWhiteSpace(got.Text)) { unsure = got; ear.Got(mine, true, got.Text); return; }
         var asks = got.Who == Whose.Unsure && (Called || engine.Expecting || Since < openUntil || OpenTalk.Names(got.Text, true));
         Forget();
         // Counts only, no words: they tell later whether the owner's short words are taken for somebody else's.
