@@ -63,6 +63,8 @@ internal sealed class Screen : IDisposable
     [ThreadStatic] private static int timeouts;
     /// <summary>Looks that brought nothing, for any reason. A part of the page that failed is not an empty one.</summary>
     [ThreadStatic] private static int failures;
+    /// <summary>Those of them where the control did not just go away, so something that shows may be missing.</summary>
+    [ThreadStatic] private static int missing;
 
     private static readonly HashSet<string> WindowButtons = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -185,12 +187,16 @@ internal sealed class Screen : IDisposable
     /// <summary>UIA_E_TIMEOUT and TimeoutException share the HRESULT 0x80131505.</summary>
     private static bool Late(Exception e) => unchecked((uint)e.HResult) == 0x80131505 || e is TimeoutException;
 
+    /// <summary>UIA_E_ELEMENTNOTAVAILABLE: the control went away while it was read. Pages do that all the time, and .NET names it after an event.</summary>
+    private static bool Gone(Exception e) => unchecked((uint)e.HResult) == 0x80040201;
+
     private static void Failed(string what, Exception e)
     {
         failures++;
         if (Late(e)) timeouts++;
-        // UIA_E_ELEMENTNOTAVAILABLE: the control went away while it was read. Pages do that all the time, and .NET names it after an event.
-        if (unchecked((uint)e.HResult) != 0x80040201) Native.Log(what, e);
+        if (Gone(e)) return;
+        missing++;
+        Native.Log(what, e);
     }
 
     private static bool TimedOut => timeouts >= MostTimeouts;
@@ -229,8 +235,13 @@ internal sealed class Screen : IDisposable
             catch (Exception e) { Native.Log("cached children", e); }
         }
         if (TimedOut) return (Array.Empty<AutomationElement>(), false);
-        try { return (el.FindAllChildren(controls), CacheRequest.IsCachingActive); }
-        catch (Exception e) { Failed("children", e); return (Array.Empty<AutomationElement>(), false); }
+        for (var again = true; ; again = false)
+        {
+            try { return (el.FindAllChildren(controls), CacheRequest.IsCachingActive); }
+            // An app that is at work fails now and then, and has it a moment later.
+            catch (Exception e) when (again && !Late(e) && !Gone(e)) { }
+            catch (Exception e) { Failed("children", e); return (Array.Empty<AutomationElement>(), false); }
+        }
     }
 
     private static bool Intersects(RectD a, RectD b) => a.MinX < b.MaxX && b.MinX < a.MaxX && a.MinY < b.MaxY && b.MinY < a.MaxY;
@@ -372,7 +383,7 @@ internal sealed class Screen : IDisposable
     public Shot? Scan(Front front, int budgetMs = ScanBudgetMs)
     {
         var clock = Stopwatch.StartNew();
-        timeouts = 0;
+        timeouts = missing = 0;
         var found = new List<(AutomationElement El, Info Info, string Role, bool KidsCached)>();
         RectD frame;
         int index = 0, total;
@@ -419,7 +430,7 @@ internal sealed class Screen : IDisposable
             items = All();
             if (editors.Apart(items.Where(i => i.Target.Hint is not null).Select(i => Key(i.Element)))) items = All();
         }
-        return new Shot(front, frame, items, index == total && !cut && !TimedOut, clock.Elapsed.TotalMilliseconds) { Web = web, WebReady = webReady };
+        return new Shot(front, frame, items, index == total && !cut && missing == 0, clock.Elapsed.TotalMilliseconds) { Web = web, WebReady = webReady };
     }
 
     /// <summary>
@@ -609,7 +620,7 @@ internal sealed class Screen : IDisposable
     public Glance? Check(Front front)
     {
         var clock = Stopwatch.StartNew();
-        timeouts = 0;
+        timeouts = missing = 0;
         var nodes = new List<int>();
         int i = 0;
         var cut = false;
@@ -642,8 +653,8 @@ internal sealed class Screen : IDisposable
             }
         }
         if (TimedOut || nodes.Count < 2) return null;
-        // Whole only when the walk reached the end of the tree. Stopped by the clock or the node limit, or a long list cut short: only a prefix.
-        var whole = i >= queue.Count && !cut;
+        // Whole only when the walk reached the end of the tree. Stopped by the clock or the node limit, a long list cut short, or a part that failed: only a prefix.
+        var whole = i >= queue.Count && !cut && missing == 0;
         return new Glance(nodes, whole);
     }
 

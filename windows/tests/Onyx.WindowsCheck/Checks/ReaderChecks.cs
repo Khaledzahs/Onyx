@@ -56,6 +56,17 @@ internal sealed class ReaderChecks : ICheck
             });
             await Reads("wide list", (screen, front, told) => Expect(!Scan(screen, front).Complete, "450 parts show, 400 were looked at, and it calls itself complete"));
         });
+
+        await on.Story("a part that fails is asked once more, and when it fails again the reading is not complete", async () =>
+        {
+            await Reads("fails once", (screen, front, told) => Expect(Scan(screen, front) is { Complete: true, Items.Count: 2 }, "one failure, and the second button is gone"));
+            await Reads("fails once", (screen, front, told) => Expect(screen.Check(front) is { Whole: true }, "one failure, and the quick check is not whole"));
+            await Reads("fails", (screen, front, told) =>
+            {
+                Expect(Scan(screen, front) is { Complete: false, Items.Count: 1 }, "a part was not read, and it calls itself complete");
+                Expect(screen.Check(front) is { Whole: false }, "a part was not read, and the quick check calls itself whole");
+            });
+        });
     }
 
     private static Shot Scan(Screen screen, Front front) => screen.Scan(front, 5000) ?? throw new Unexpected("the window could not be read");
@@ -72,7 +83,7 @@ internal sealed class ReaderChecks : ICheck
         if (kind is "flat" or "deep" or "bars") Part.LagUs = 100;
         Part Doc(params Part[] kids) => new(ControlType.Document, "Page", kids) { At = new(0, 0, 600, 600) };
         Part Control(ControlType type) => new(type, "Send") { WorkMs = 700 };
-        Part Reply() => new(ControlType.Button, "Reply");
+        Part Reply(int fails = 0) => new(ControlType.Button, "Reply") { Fails = fails };
         Part Side() => new(ControlType.Group, "", new Part(ControlType.Group, "", Text("another chat")) { SlowMs = 450, At = new(0, 0, 90, 90) }) { At = new(0, 0, 90, 90) };
         Part[] Said() => Times(6, i => Text("message " + i));
         Part Chat(params Part[] kids) => new(ControlType.Group, "", kids) { At = new(100, 0, 400, 400) };
@@ -91,7 +102,8 @@ internal sealed class ReaderChecks : ICheck
                 new Part(ControlType.Group, "", Group(Group(Times(5, i => Text("line " + i))))) { At = new(0, 60, 600, 540) }),
             "long list" => Doc(new Part(ControlType.List, "log", Times(600, i => new(ControlType.ListItem, "row " + i) { At = new(100, (i - 580) * 20, 400, 18) })) { At = new(100, 0, 400, 600) }),
             "wide list" => Doc(new Part(ControlType.List, "log", Times(450, i => Text("cell " + i)))),
-            "fails" or "fails once" => Doc(Group(Reply()), Group(new Part(ControlType.Group, "", Reply()) { Fails = kind == "fails" ? int.MaxValue : 1 })),
+            // Windows asks twice in one call.
+            "fails" or "fails once" => Doc(Group(Reply()), Group(Reply(kind == "fails" ? int.MaxValue : 2))),
             "chat" => Doc(Chat(Said()), Side(), Side()),
             "slow chat" => Doc(Chat([.. Said(), .. Times(4, i => Group(new Part(ControlType.Group, "", Text("a picture")) { SlowMs = 900 }))])),
             "new" => new(ControlType.Window, "Window", Text("one"), Text("two")) { Empty = 1 },
@@ -143,13 +155,13 @@ internal sealed class ReaderChecks : ICheck
         private readonly Part[] kids;
         private Part? around;
         private Part root;
-        private int place, asked;
+        private int place, asked, calls;
         /// <summary>Where it shows. Null: a line below the one before it, which moves with the page.</summary>
         public System.Windows.Rect? At { get; init; }
         /// <summary>How long it takes to tell what is in it, and what its work takes when it is used.</summary>
         public int SlowMs { get; init; }
         public int WorkMs { get; init; }
-        /// <summary>How often it fails to tell what is in it, and how often it says that nothing is.</summary>
+        /// <summary>How often it fails to say where it belongs, which ends the whole call for it, and how often it says that nothing is in it.</summary>
         public int Fails { get; init; }
         public int Empty { get; init; }
         public bool Refuses { get; init; }
@@ -197,7 +209,7 @@ internal sealed class ReaderChecks : ICheck
         public ProviderOptions ProviderOptions => ProviderOptions.ServerSideProvider | ProviderOptions.UseComThreading;
         public IRawElementProviderSimple? HostRawElementProvider => root == this ? AutomationInteropProvider.HostProviderFromHandle(Window) : null;
         public int[]? GetRuntimeId() => root == this ? null : new[] { AutomationInteropProvider.AppendRuntimeId, id };
-        public IRawElementProviderFragmentRoot FragmentRoot => root;
+        public IRawElementProviderFragmentRoot FragmentRoot => ++calls > Fails ? root : throw new COMException("Catastrophic failure", unchecked((int)0x8000FFFF));
         public System.Windows.Rect BoundingRectangle => At ?? (around is null ? new(0, 0, 600, 600) : new(110, 10 + place + Down, 380, 18));
         public IRawElementProviderFragment? Navigate(NavigateDirection to)
         {
@@ -205,9 +217,7 @@ internal sealed class ReaderChecks : ICheck
             {
                 Thread.Sleep(SlowMs);
                 for (var clock = Stopwatch.StartNew(); clock.Elapsed.TotalMicroseconds < LagUs; ) { }
-                asked++;
-                if (asked <= Fails) throw new COMException("Catastrophic failure", unchecked((int)0x8000FFFF));
-                if (asked <= Empty) return null;
+                if (++asked <= Empty) return null;
             }
             Part? Beside(int at) => around is not null && at >= 0 && at < around.kids.Length ? around.kids[at] : null;
             return to switch
