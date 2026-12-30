@@ -462,7 +462,7 @@ public static class Prompt
     }
 
     /// <summary>A length of time: "in two minutes", "بعد دقيقتين". "The second one" and "واحد ثاني" are none.</summary>
-    private static readonly Regex Span = Core.Text.Rx(@"\b(?:secs?|seconds|(?:(?:in|after) a|one|1) second|mins?|minutes?|hours?)\b|ثاني(?:ة|ه|تين)|ثواني?|دقيق(?:ة|ه|تين)|دقا[يئ]ق|ساع(?:ة|ه|تين|ات)");
+    private static readonly Regex Span = Core.Text.Rx(@"(?i)\b(?:secs?|seconds|(?:(?:in|after) a|one|1) second|mins?|minutes?|hours?)\b|ثاني(?:ة|ه|تين)|ثواني?|دقيق(?:ة|ه|تين)|دقا[يئ]ق|ساع(?:ة|ه|تين|ات)");
 
     /// <summary>A time of the clock or a day: "at five", "at half past 7", "5 pm", "tomorrow".</summary>
     private const string Hour = @"\b(?:(?:at|by|around)(?: (?:about|half|quarter|past|to))* (?:\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|noon|midnight)|\d{1,2}(?::\d\d)? ?[ap]\.?m|tomorrow|tonight|(?:mon|tues|wednes|thurs|fri|satur|sun)day|this (?:morning|afternoon|evening))\b",

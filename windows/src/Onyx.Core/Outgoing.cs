@@ -25,7 +25,7 @@ public static partial class Outgoing
         Between = @"(?:[^\S\n]+(?!(?:and|or|but|so|because|then|when|if|while|و|او|لكن)(?!\p{L}))[\w'’&/@-]+(?:\.\w+)*)",
         Number = @"(?:zero|oh|one|two|three|four|five|six|seven|eight|nine|double|triple|صفر|واحد|اثنين|ثلاثة|ثلاثه|اربعة|اربعه|أربعة|خمسة|خمسه|ستة|سته|سبعة|سبعه|ثمانية|ثمانيه|تسعة|تسعه)(?!\p{L})",
         // "My password is, uh, Tiger99", as speech recognition writes a pause.
-        Um = @"(?:u+h+|u+m+|erm?|well|like|actually|it['’]?s|it is|that['’]?s|هو|هي)(?!\p{L})", Rest = @"(?<![""'`\\\])])[^\S\n]*(?:[,،]|\.{2,}|…)",
+        Um = @"(?:u+h+|u+m+|erm?|ok(?:ay)?|well|like|actually|it['’]?s|it is|that['’]?s|هو|هي)(?!\p{L})", Rest = @"(?<![""'`\\\])])[^\S\n]*(?:[,،]|\.{2,}|…)",
         Close = @"[""'`\\\])]*";
     private const RegexOptions How = RegexOptions.IgnoreCase | RegexOptions.CultureInvariant;
 

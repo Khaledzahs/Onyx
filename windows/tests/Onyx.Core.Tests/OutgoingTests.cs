@@ -26,6 +26,7 @@ public class OutgoingTests(ITestOutputHelper says)
     [InlineData("my password is um Tiger99", "Tiger99")]
     [InlineData("my password is, it's Tiger99", "Tiger99")]
     [InlineData("my password is, actually, Tiger99", "Tiger99")]
+    [InlineData("my password is, okay, Tiger99", "Tiger99")]
     [InlineData("my password is, banana", "banana")]
     [InlineData("my password is... blue horse seven", "blue horse seven")]
     [InlineData("my password is: banana", "banana")]

@@ -133,6 +133,9 @@ public class SignsTests
     public void TheAiLearnsOfTheClockOnlyWhenItIsAskedFor(string words, bool told) =>
         Assert.Equal(told, Prompt.Turn("Discord", Array.Empty<Target>(), words, Array.Empty<string>()).Contains("later daily"));
 
+    [Fact]
+    public void AWaitCountsWithACapitalLetterToo() => Assert.Contains("later 120", Prompt.Turn("Discord", Array.Empty<Target>(), "In a second say hey", Array.Empty<string>()));
+
     /// <summary>The answer can land in a session that never saw the request.</summary>
     [Theory]
     [InlineData("remind me to call my mother", "tomorrow at nine", true)]
