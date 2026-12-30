@@ -30,7 +30,7 @@ internal sealed partial class Settings
         return true;
     }
 
-    /// <summary>Copies of the settings that older versions or a repair left beside them, and that hold a password in a rule or a fact. They are only read. For Windows the pattern fits the settings themselves too, and those are never one of them.</summary>
+    /// <summary>Copies of the settings that older versions or a repair left beside them, and that hold a password in a rule or a fact. They are only read. The second one that every save writes is no copy from before: it changes with the settings. For Windows the pattern fits the settings themselves too, and those are never one of them.</summary>
     public static List<string> CopiesWithSecrets()
     {
         static bool Any(JsonElement e) => e.ValueKind switch
@@ -51,7 +51,7 @@ internal sealed partial class Settings
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
         }
-        return Directory.Exists(Folder) ? Directory.EnumerateFiles(Folder, "settings.json.*").Where(f => !f.Equals(File, StringComparison.OrdinalIgnoreCase) && Holds(f)).ToList() : new();
+        return Directory.Exists(Folder) ? Directory.EnumerateFiles(Folder, "settings.json.*").Where(f => !f.Equals(File, StringComparison.OrdinalIgnoreCase) && !f.Equals(Twin, StringComparison.OrdinalIgnoreCase) && Holds(f)).ToList() : new();
     }
 
     private List<string> off = new();
