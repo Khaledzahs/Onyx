@@ -419,6 +419,10 @@ internal sealed class MegaChecks : ICheck
                 Expect(Last(rig).StartsWith("I'll remember: My car is parked at B2. But only until Onyx closes. The settings could not be saved.", StringComparison.Ordinal), Last(rig));
                 await rig.Say("from now on always answer in English");
                 Expect(Last(rig).StartsWith("Got it. But only until Onyx closes. The settings could not be saved.", StringComparison.Ordinal), Last(rig));
+                await rig.Say("Onyx, be quiet when I talk to others");
+                Expect(Last(rig).StartsWith("OK. When you talk to others I stay quiet", StringComparison.Ordinal) && Last(rig).Contains("But only until Onyx closes.", StringComparison.Ordinal), Last(rig));
+                await rig.Say("Onyx, you can talk again");
+                Expect(Last(rig).StartsWith("OK, I talk again. But only until Onyx closes.", StringComparison.Ordinal), Last(rig));
             }
             await rig.Say("remember that the spare key is with Omar");
             Expect(Last(rig) == "I'll remember: The spare key is with Omar." && Settings.Load() is { Facts.Count: 2, Rules.Count: 1 }, Last(rig));

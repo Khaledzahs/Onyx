@@ -61,7 +61,7 @@ A speech engine that fails is loaded again and reads the same words again. If it
 
 | | |
 |---|---|
-| Settings, encrypted API keys | `%APPDATA%\Onyx` |
+| Settings, encrypted API keys, and a copy of the last good settings (`settings.json.bak`) | `%APPDATA%\Onyx` |
 | Speech models | `%LOCALAPPDATA%\Onyx\models` |
 | What you said to it, encrypted for your Windows account on this PC | `%LOCALAPPDATA%\Onyx\memory` |
 | Logs: failures, timings and missed commands, never your words | `%LOCALAPPDATA%\Onyx\logs` |

@@ -168,12 +168,15 @@ internal sealed class Mic : IDisposable
             stale = true;
             if (taking) return;
         }
-        Restart();
+        Close(moved: true);
     }
 
     /// <summary>Closes the device and, with pre-roll on, opens it again.</summary>
-    public void Restart() => _ = Task.Run(() =>
+    public void Restart() => Close(moved: false);
+    /// <param name="moved">Only because the device changed: a take that began since then has the new one already, or is followed by this again.</param>
+    private void Close(bool moved) => _ = Task.Run(() =>
     {
+        if (moved) lock (gate) if (!stale || taking) return;
         CloseDevice();
         if (preRoll) lock (gate) if (capture is null) OpenLocked();
     });

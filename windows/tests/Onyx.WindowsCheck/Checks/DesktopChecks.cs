@@ -1050,6 +1050,10 @@ internal sealed class DesktopChecks : ICheck
                 var turn = rig.Brain.Turns[^1];
                 Expect(turn.Has("link News") == sees && turn.Has("does not answer") == told, $"after {mute} reads without an answer: {turn.Text}");
             }
+            using var again = await Rig.Start(new FakeDesk(Edge()) { Mute = int.MaxValue }, new ScriptedBrain(t => t.N < 3 ? "look" : "done"));
+            await again.Say("tidy up this page a little");
+            Expect(again.Brain.Turns.Count >= 3 && again.Brain.Turns.Sum(t => t.Text.Split("does not answer now").Length - 1) <= again.Brain.Turns.Count && again.Brain.Turns[^1].Text.Split("does not answer now").Length <= 2,
+                "told in every round: " + string.Join(" || ", again.Brain.Turns.Select(t => t.Text)));
         });
 
         await on.Story("a real page of which a part answers too late, or that does not answer at all, never passes for one that was read", async () =>

@@ -1258,6 +1258,7 @@ internal sealed partial class Engine
         void Keep(IEnumerable<string> lines) { foreach (var line in lines) if (!text.Contains(line)) text.Add(line); }
         string? say = null;
         bool finished = false, toldBlocked = false;
+        nint toldSilent = 0;
         var written = new List<string>(); var before = new List<string>();
         IReadOnlyList<Target> listed = Array.Empty<Target>();
         int repeats = 0, slips = 0;
@@ -1297,7 +1298,7 @@ internal sealed partial class Engine
                 toldBlocked = true;
                 history.Add($"failed: {Prompt.Quote(shot.App, 40)} runs as administrator, so Windows blocks reading and using it. Open another app, or say that it is blocked");
             }
-            if (shot.Silent) history.Add($"failed: {Prompt.Quote(shot.App, 40)} does not answer now, so its controls could not be read");
+            if (shot.Silent && toldSilent != shot.Front.Hwnd) { toldSilent = shot.Front.Hwnd; history.Add($"failed: {Prompt.Quote(shot.App, 40)} does not answer now, so its controls could not be read"); }
             // Switching Look at pictures off takes effect at once, also for a picture already taken.
             var picture = Sees ? j.Picture : null;
             var around = await Around(j, shot);

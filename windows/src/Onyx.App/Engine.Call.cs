@@ -65,7 +65,7 @@ internal sealed partial class Engine
 
     /// <summary>A wish that only makes Onyx quieter does no harm from any voice in a call, so it needs no name. Its end does.</summary>
     private string Hush() => settings.AddRule(Standing.Quieter) || settings.Rules.Contains(Standing.Quieter)
-        ? "OK. When you talk to others I stay quiet, until you say “Onyx, you can talk again”." : $"{Standing.Most} rules are kept already. One has to go first.";
+        ? $"OK. When you talk to others I stay quiet, until you say “Onyx, you can talk again”.{Unsaved}" : $"{Standing.Most} rules are kept already. One has to go first.";
 
     /// <summary>Drops the rule, or after them the fact, that had this number when the AI wrote it. A film cannot take the owner's rules away. True: the AI has to hear why not.</summary>
     private bool Unrule(Job j, int n)

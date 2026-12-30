@@ -59,7 +59,7 @@ internal sealed partial class Engine
         else if (said.Near != Nearby.Sound && Standing.Hushes(said.Text)) (fact, does) = (false, Hush);
         else if (Standing.Rests(said.Text)) (fact, does) = (false, () => { LeftAlone = true; return "OK, I ignore everything until you say “Onyx”."; });
         else if (!said.Sure && said.Near != Nearby.Quiet) return false;
-        else if (settings.Rules.Contains(Standing.Quieter) && Standing.Speaks(said.Text)) (fact, does) = (false, () => { settings.DropRule(Standing.Quieter); return "OK, I talk again."; });
+        else if (settings.Rules.Contains(Standing.Quieter) && Standing.Speaks(said.Text)) (fact, does) = (false, () => { settings.DropRule(Standing.Quieter); return $"OK, I talk again.{Unsaved}"; });
         else if (Lasting.Fact(said.Text) is { } news) does = () => Keep(news);
         else if ((JustKept(said.Text) ?? (Lasting.Gone(said.Text, settings.Facts) is { } n ? settings.Facts[n] : null)) is { } old) does = () => { settings.DropFact(old); newest = null; return $"Forgotten: {old}.{Unsaved}"; };
         else return false;

@@ -112,7 +112,8 @@ internal sealed partial class Engine
         if (Question is null) return;
         over = (told, Asking);
         await Task.Delay(ReadMs(told));
-        if (toldLast != Asking) AskNext();
+        // Something newer was told over it and asks again when its own time is over.
+        if (ReferenceEquals(over.Told, told) && toldLast != Asking) AskNext();
     }
 
     /// <summary>Encrypted for the owner's Windows account, as what they said is.</summary>
