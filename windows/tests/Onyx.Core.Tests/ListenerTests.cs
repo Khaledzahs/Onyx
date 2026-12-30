@@ -316,6 +316,22 @@ public class ListenerTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public void AVeryLongHoldForgetsTheWordsFromBeforeAPauseOnceTheOwnerGoesOn()
+    {
+        var room = new Room();
+        room.Ear.Hold(true);
+        room.Say(string.Join(' ', Enumerable.Repeat("more", 305))).Quiet(0.7);
+        Assert.InRange(room.Ear.Now, Listener.Longest - 1, Listener.Longest + 1);
+        Assert.NotNull(room.Ear.Words);
+        var (turn, reads) = (room.Ear.Turn, room.Reads.Count);
+        room.Quiet(1.5).Say("but do not send it").Quiet(1);
+        Assert.Null(room.Ear.Words);
+        Assert.NotEqual(turn, room.Ear.Turn);
+        // It is not read early any more: the whole recording is, once the key is up.
+        Assert.Equal(reads, room.Reads.Count);
+    }
+
+    [Fact]
     public void AHoldTakesNothingOfTheOneBeforeItNorOfTalkThatWasOver()
     {
         var room = new Room();
