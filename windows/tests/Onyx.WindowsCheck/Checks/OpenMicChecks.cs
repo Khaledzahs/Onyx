@@ -986,6 +986,23 @@ internal sealed class OpenMicChecks : ICheck
             Expect(!await room.Rig.Get(_ => room.Mic.Talking), "an answer waits for somebody else");
         });
 
+        await on.Story("only the owner's voice: a cough or a short word while a question is open is not the name", async () =>
+        {
+            foreach (var first in new[] { "", "um", "yeah", "Onyx" })
+            {
+                using var room = await Room.Open(Desk(), new(t => t.Has("You asked the owner") ? "ignore" : "ask \"Which one?\""));
+                room.Around = new(true, false, false);
+                room.Hears = words => new(words, Who: words.Split(' ').Length < 2 ? Whose.Unsure : Whose.Owner);
+                await room.Rig.Say("open the thing from yesterday");
+                await room.Quiet(10.5);
+                if (first.Length > 0) await room.Say(first, 2.5); else { await room.Noise(0.3); await room.Quiet(2.5); }
+                Expect(room.Status == (first == "Onyx" ? "Yes?" : "Listening"), $"after “{first}” it says {room.Status}");
+                await room.Say("the red one is nicer", 2.5);
+                await room.Idle();
+                Expect(room.Rig.Brain.Turns[^1].Request.Contains("red one", StringComparison.Ordinal) && room.Rig.Brain.Turns[^1].Has("in a voice call") == (first != "Onyx"), $"after “{first}” the words count {(first == "Onyx" ? "without" : "with")} the name: {string.Join(" | ", room.Asked)}");
+            }
+        });
+
         await on.Story("the voice is learned once, kept encrypted, and from then on every reading goes by it", async () =>
         {
             const int Hz = 16000;

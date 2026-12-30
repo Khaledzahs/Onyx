@@ -483,12 +483,14 @@ internal sealed class OpenMic
         if (got.Who == Whose.Unsure && !Others && !Over && named != ear.Request && OpenTalk.Calls(got.Text)) { named = ear.Request; Loud?.Invoke(); ear.Clear(); NextTurn(); Named(); return; }
         // "Don't ... send it": the first word waits for the rest as long as any other, and then all of it is judged by its sound. Alone it never acts.
         if (got.Who == Whose.Unsure && kind == Cue.Second && !string.IsNullOrWhiteSpace(got.Text)) { unsure = got; ear.Got(mine, true, got.Text); return; }
-        var asks = got.Who == Whose.Unsure && (Called || engine.Expecting || Since < openUntil || OpenTalk.Names(got.Text, true));
+        // A cough is no answer to a question, and only the name counts as the name.
+        var called = got.Who == Whose.Unsure && (Called || OpenTalk.Names(got.Text, true));
+        var asks = called || (got.Who == Whose.Unsure && !string.IsNullOrWhiteSpace(got.Text) && !OpenTalk.Phantom(got.Text) && (engine.Expecting || Since < openUntil));
         Forget();
         // Counts only, no words: they tell later whether the owner's short words are taken for somebody else's.
         if (got.Text.Length > 0 && !asks)
             Drop("another voice", got.Who == Whose.Unsure ? "That was too short or too unclear to know your voice." : "That did not sound like your voice.", "Hold the talk key, or teach me your voice again in Settings, Audio.", got.Text, got: got);
-        if (asks) Missed(false); else AppLog.Info("hands-free", $"another voice: left alone ({(got.Who == Whose.Unsure ? "too short to know" : "not like the owner's")}, {got.Text.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length} words)");
+        if (asks) Missed(false, called); else AppLog.Info("hands-free", $"another voice: left alone ({(got.Who == Whose.Unsure ? "too short to know" : "not like the owner's")}, {got.Text.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length} words)");
     }
 
     /// <summary>After the bare name the words are as good as said with it.</summary>
@@ -556,11 +558,12 @@ internal sealed class OpenMic
     /// The owner said the name or held the key, and no words came of it. It asks once, tells once, and with the key up it is then silent until
     /// it understands. After the name they need not say it again.
     /// </summary>
-    public void Missed(bool key)
+    /// <param name="named">The name was there. A short word that nobody knows, after a question, is none.</param>
+    public void Missed(bool key, bool named = true)
     {
         if ((trouble = Trouble()) is not null) { Look(); engine.EndListening(trouble); return; }
         missed++;
-        if (missed == 1) { engine.EndListening("Say that again?"); if (!key) namedUntil = Now + NameSeconds; Look(); }
+        if (missed == 1) { engine.EndListening("Say that again?"); if (!key && named) namedUntil = Now + NameSeconds; Look(); }
         else if (missed == 2 || key) engine.EndListening("I still did not catch that.");
     }
 
