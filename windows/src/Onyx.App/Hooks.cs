@@ -349,16 +349,11 @@ internal sealed class Hooks : IDisposable
     {
         var now = Environment.TickCount64;
         var key = held;
-        // A lost key-up would leave the microphone on. Keys that the hook keeps from Windows never show as down, so only the others are checked.
-        var isDown = holding && !key.Swallow && Down(key.Vk);
+        void Ended(string how) { holding = false; AppLog.Info("hooks", how); Tell(false, alone); }
+        // A lost key-up would leave the microphone on. A key that the hook keeps from Windows shows as down only when Windows skipped the hook.
+        var isDown = holding && Down(key.Vk);
         seen |= isDown;
-        if (holding && !key.Swallow && Desktop.LostKeyUp(seen, isDown, now - downAt, now - lastDown))
-        {
-            holding = false;
-            var only = alone;
-            AppLog.Info("hooks", "the talk key was up without a key-up event");
-            Tell(false, only);
-        }
+        if (holding && Desktop.LostKeyUp(seen, isDown, now - downAt, now - lastDown, key.Swallow)) Ended("the talk key was up without a key-up event");
         // Windows silently removes a low-level hook that answered too slowly. Input that the hooks never saw gives that away.
         var info = new LASTINPUTINFO { cbSize = (uint)Marshal.SizeOf<LASTINPUTINFO>() };
         if (!GetLastInputInfo(ref info)) return;
@@ -373,6 +368,8 @@ internal sealed class Hooks : IDisposable
             Uninstall();
             Install();
             Hands.Owner.Doubt();
+            // Its key-up may have come while no hook heard it, and Windows cannot tell. A key that is still held repeats and begins a new talk.
+            if (holding && key.Swallow) Ended("the talk key was held while the hooks were gone");
         }
     }
 

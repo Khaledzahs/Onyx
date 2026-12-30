@@ -82,6 +82,16 @@ public class MicStateTests
         Assert.False(Desktop.LostKeyUp(true, true, 400, 400));
     }
 
+    /// <summary>Caps Lock, the Copilot key and F13 to F24: Windows never shows them as down.</summary>
+    [Fact]
+    public void AKeyThatOnyxKeepsIsLostWhenItStopsRepeating()
+    {
+        Assert.True(Desktop.LostKeyUp(seen: false, downNow: false, sinceDown: 5000, sinceRepeat: 1300, kept: true));
+        Assert.False(Desktop.LostKeyUp(false, false, 5000, 500, kept: true));
+        // It never repeated, so its silence tells nothing.
+        Assert.False(Desktop.LostKeyUp(false, false, 60_000, 60_000, kept: true));
+    }
+
     [Fact]
     public void WhatKindOfFailureItWasIsNamedWithoutAWordOfIt()
     {
