@@ -462,8 +462,14 @@ public static class Prompt
     /// <summary>A length of time: "in two minutes", "بعد دقيقتين". "The second one" and "واحد ثاني" are none.</summary>
     private static readonly Regex Span = Core.Text.Rx(@"\b(?:secs?|seconds|(?:(?:in|after) a|one|1) second|mins?|minutes?|hours?)\b|ثاني(?:ة|ه|تين)|ثواني?|دقيق(?:ة|ه|تين)|دقا[يئ]ق|ساع(?:ة|ه|تين|ات)");
 
-    /// <summary>A reminder, or something for every day: "remind me tomorrow at nine", "every morning at 7", "ذكرني".</summary>
-    private static readonly Regex Clocked = Core.Text.Rx(@"\b(?:remind(?:ers?|s)?|routines?|alarms?|wake me|daily|every (?:day|morning|noon|afternoon|evening|night))\b|[ذد]ك[ّ]?رني|تذكير|كل يوم|كل صباح");
+    /// <summary>A time of the clock or a day: "at five", "at half past 7", "5 pm", "tomorrow".</summary>
+    private const string Hour = @"\b(?:(?:at|by|around)(?: (?:about|half|quarter|past|to))* (?:\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|noon|midnight)|\d{1,2}(?::\d\d)? ?[ap]\.?m|tomorrow|tonight|(?:mon|tues|wednes|thurs|fri|satur|sun)day|this (?:morning|afternoon|evening))\b",
+        Tells = @"\b(?:(?:tell|let|alert|notify|ping|nudge|warn|ask) me|say)\b", Hours = @"(?:الساع[ةه](?! كم)|بكر[ةه]|باجر|غدا|الليل[ةه]|الظهر|العصر|المغرب)", Says = @"(?:قول(?:ي| لي)|قل لي|خبرني)";
+
+    /// <summary>A reminder, something for every day, or words with a time: "remind me tomorrow at nine", "every morning at 7", "tell me at five to leave", "ذكرني".
+    /// One too many costs a few words of the turn, and one too few the reminder.</summary>
+    private static readonly Regex Clocked = Core.Text.Rx(@"(?i)\b(?:remind(?:ers?|s)?|routines?|alarms?|wake me|daily|every (?:day|morning|noon|afternoon|evening|night|weekday|weekend|(?:mon|tues|wednes|thurs|fri|satur|sun)day)|don['’]t (?:let me )?forget to)\b"
+        + $@"|{Tells}.*{Hour}|{Hour}.*{Tells}|[ذدف]ك[ّ]?رني|نبهني|صح[ّ]?يني|منبه|تذكير|كل (?:يوم|صباح|مساء|ليل[ةه])|{Says}.*{Hours}|{Hours}.*{Says}");
 
     private const string InCall = "\nThe owner is in a voice call right now, and the same microphone hears what they say to the people in it. Words that ask for something this PC can do now are for you. So is talk that is plainly to you: it speaks to Onyx or to an AI, asks for a fact, a sum or an explanation that people ask an assistant for, or goes on with what you said just now in the recent conversation. Answer that as fully as anywhere, in one to three sentences, and hold nothing back because of the call. Write only done, with no say, for the rest: greetings, questions, answers, plans, jokes and instructions for those people.";
     private const string Hushed = " The owner asked you to stay out of that talk. In doubt the words are for those people: write only done, with no say.";
