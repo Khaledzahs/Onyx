@@ -184,10 +184,13 @@ internal static class Disk
         finally { if (made && File.Exists(part)) try { File.Delete(part); } catch (IOException) { } }
     }
 
+    /// <summary>There is no room left on the disk.</summary>
+    internal static bool Full(Exception e) => e.HResult is unchecked((int)0x80070070) or unchecked((int)0x80070027);
+
     private static string Reason(Exception e) => e.HResult switch
     {
         unchecked((int)0x80070020) or unchecked((int)0x80070021) => "it is in use",
-        unchecked((int)0x80070070) or unchecked((int)0x80070027) => "the disk is full",
+        _ when Full(e) => "the disk is full",
         unchecked((int)0x80070091) => "something new is in it",
         _ => e is UnauthorizedAccessException ? "it is running or Windows protects it" : "Windows did not let me",
     };

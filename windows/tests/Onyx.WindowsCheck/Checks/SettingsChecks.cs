@@ -1,4 +1,5 @@
 using System.IO;
+using System.Net.Http;
 using Onyx.App;
 using Onyx.Core;
 using static Onyx.WindowsCheck.Headless;
@@ -18,6 +19,8 @@ internal sealed class SettingsChecks : ICheck
             File.WriteAllText(Path.Combine(Settings.Folder, "settings.json"), json);
             return Settings.Load();
         }
+
+        static string At(string end = "") => Path.Combine(Settings.Folder, "settings.json" + end);
 
         await on.Story("a new owner starts with these settings", () =>
         {
@@ -104,8 +107,19 @@ internal sealed class SettingsChecks : ICheck
             const string half = """{"theme":"dark","words":["Maiz" """;
             Expect(Load(half).Words.Count == 0, "a damaged file was read");
             new Settings().Save();
-            var kept = Path.Combine(Settings.Folder, "settings.json.damaged");
+            var kept = At(".damaged");
             Expect(File.Exists(kept) && File.ReadAllText(kept) == half, "what the owner chose is gone");
+            return Task.CompletedTask;
+        });
+
+        await on.Story("a full disk is no trouble with the internet", () =>
+        {
+            Exception? full = null;
+            using (var file = new FileStream(Path.Combine(folder, "large"), FileMode.Create, FileAccess.Write, FileShare.None, 1, FileOptions.DeleteOnClose))
+                try { file.SetLength(new DriveInfo(folder).TotalSize * 2); } catch (IOException e) { full = e; }
+            Expect(full is not null, "it fits");
+            Expect(SpeechSetup.Why(full!).StartsWith("The disk is full", StringComparison.Ordinal), $"0x{full!.HResult:X}: {SpeechSetup.Why(full)}");
+            Expect(SpeechSetup.Why(new IOException("reset")).Contains("internet") && SpeechSetup.Why(new HttpRequestException()).Contains("internet"), "the internet");
             return Task.CompletedTask;
         });
 
