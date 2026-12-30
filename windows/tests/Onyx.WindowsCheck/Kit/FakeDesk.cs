@@ -380,7 +380,7 @@ internal sealed partial class FakeDesk : IDesk
         }
     }
     public bool OldSearch(Front front) => false;
-    public int? Layout(Front front) { Look().Wait(); if (LayoutMs > 0) Thread.Sleep(LayoutMs); return null; }
+    public Glance? Layout(Front front, PointD? at = null) { Look().Wait(); if (LayoutMs > 0) Thread.Sleep(LayoutMs); return null; }
     /// <summary>The program answers too slowly to be read to its end.</summary>
     public bool Halfway { get; set; }
     public List<string> Words(Front front, RectD? box = null) => Read(() => At(front) is { } w ? Screen.Cut(Seen(w).Words, box, !Halfway) : new());

@@ -367,7 +367,7 @@ internal sealed class DesktopChecks : ICheck
             async Task<(string Text, List<int> Lines)> To(Func<int, int?> layout, bool down = true, bool toEnd = true)
             {
                 var lines = new List<int>();
-                return (await Engine.Glide(n => { lines.Add(n); return Task.CompletedTask; }, () => Task.FromResult(layout(lines.Count)), down, toEnd, default, tick: 0), lines);
+                return (await Engine.Glide(n => { lines.Add(n); return Task.CompletedTask; }, () => Task.FromResult(layout(lines.Count) is { } place ? new Glance([place], true) : null), down, toEnd, default, tick: 0), lines);
             }
             var end = await To(n => Math.Min(n, 7));
             Expect(end.Text == "scrolled to the end" && end.Lines.Count == 10 && end.Lines.All(n => n == 60), $"{end.Text}, {end.Lines.Count} times");
@@ -485,7 +485,7 @@ internal sealed class DesktopChecks : ICheck
                 var n = 0;
                 try
                 {
-                    await Engine.Glide(_ => { if (++n == 5) stop.Cancel(); return Task.CompletedTask; }, () => Task.FromResult<int?>(n), true, toEnd, stop.Token, tick: 1);
+                    await Engine.Glide(_ => { if (++n == 5) stop.Cancel(); return Task.CompletedTask; }, () => Task.FromResult<Glance?>(new([n], true)), true, toEnd, stop.Token, tick: 1);
                     throw new Unexpected("it went on");
                 }
                 catch (OperationCanceledException) { }

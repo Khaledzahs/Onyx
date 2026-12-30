@@ -170,7 +170,7 @@ internal sealed partial class Engine
 
     /// <param name="layout">Where things are in the window, or null when that cannot be read.</param>
     /// <param name="tick">The wait after each scroll, in milliseconds. Null: 220 to the end, and 370 for slow, which is about 90 pixels a second.</param>
-    internal static async Task<string> Glide(Func<int, Task> scroll, Func<Task<int?>> layout, bool down, bool toEnd, CancellationToken token, int? tick = null)
+    internal static async Task<string> Glide(Func<int, Task> scroll, Func<Task<Glance?>> layout, bool down, bool toEnd, CancellationToken token, int? tick = null)
     {
         var way = down ? 1 : -1;
         var before = await layout();
@@ -180,7 +180,7 @@ internal sealed partial class Engine
             var now = await layout();
             // A window that cannot be read looks the same each time and still moves.
             blind = now is null ? blind + 1 : 0;
-            still = now is not null && now == before ? still + 1 : 0;
+            still = Settling.Steady(now, before) ? still + 1 : 0;
             before = now;
             return still >= 3;
         }
@@ -209,7 +209,7 @@ internal sealed partial class Engine
     {
         if (desk.Front is not { } front) return false;
         Task<Patch> Look() => Task.Run(() => desk.Compare(picture, at, front), j.Token);
-        Task<int?> Layout() => Task.Run(() => desk.Layout(front), j.Token);
+        Task<Glance?> Layout() => Task.Run(() => desk.Layout(front, at), j.Token);
         if ((await Look()).Same) return true;
         var (layout, last) = (await Layout(), await Look());
         RectD? moving = null;
@@ -221,7 +221,8 @@ internal sealed partial class Engine
             if ((moving = next.Moved(last, moving)) is null) return false;
             last = next;
             // A page that scrolls or loads moves too, and then something else is at the place.
-            if (next.Fits(moving)) return Place.Top(at, await Task.Run(desk.Windows, j.Token)) == Place.Top(at, j.Seen) && await Layout() == layout
+            if (next.Fits(moving)) return Place.Top(at, await Task.Run(desk.Windows, j.Token)) == Place.Top(at, j.Seen)
+                && (await Layout() is { } now ? Settling.Steady(now, layout) : layout is null)
                 && !Later.Renamed(j.Read?.Title ?? "", desk.Title(front.Hwnd));
         }
         return false;

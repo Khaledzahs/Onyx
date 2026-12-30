@@ -123,7 +123,7 @@ internal sealed partial class Engine
         /// <summary>How far a type step got that they cut short.</summary>
         public string Cut = "";
         /// <summary>The page as it was before the last scroll. The next read tells whether it moved.</summary>
-        public (Front Front, int Layout)? Before;
+        public (Front Front, Glance Layout)? Before;
         /// <summary>How long talk in the room has held the steps up, in milliseconds.</summary>
         public long Hushed;
         /// <summary>It had its look at what a click did (<see cref="Unproved"/>).</summary>
@@ -1574,7 +1574,7 @@ internal sealed partial class Engine
             if (j.Before is { } was)
             {
                 j.Before = null;
-                if (await Task.Run(() => desk.Layout(was.Front), token) == was.Layout) history.Add("the page did not move: that is its end");
+                if (Settling.Steady(await Task.Run(() => desk.Layout(was.Front), token), was.Layout)) history.Add("the page did not move: that is its end");
             }
             // A look in an inbox only led to one more round for the chat that it opened.
             // Not while its own unsent words stand there: what is new since they were typed has to stop them, and a new look would hide it.

@@ -638,25 +638,41 @@ internal sealed class Screen : IDisposable
         return new Glance(nodes, whole);
     }
 
-    /// <summary>Where things are in the window. It changes when the page moves, and says nothing about the content.</summary>
-    public int? Layout(Front front)
+    /// <summary>
+    /// Where things are in the window: one hash per control. It changes when the page moves, and says nothing about the content. The clock or the size
+    /// may cut it anywhere, so two of them are compared by <see cref="Settling.Steady"/>.
+    /// </summary>
+    /// <param name="at">What lies here is read first, so the part that scrolls is in it also when bars and menus fill the rest. Null: where the wheel turns.</param>
+    public Glance? Layout(Front front, PointD? at = null)
     {
         var clock = Stopwatch.StartNew();
         using (cache.Activate())
         {
-            if (Root(front.Hwnd) is not { } root) return null;
+            if (Root(front.Hwnd) is not { } root || Read(root) is not { } top) return null;
             timeouts = 0;
+            var (failed, cut) = (failures, false);
+            var frame = Empty(top.Box) ? new RectD(-1e6, -1e6, 2e6, 2e6) : top.Box;
+            // As Input.Aim does it.
+            var first = at ?? (Input.Pointer is var pointer && frame.Contains(pointer) ? pointer : new PointD(frame.X + frame.Width / 2, frame.Y + frame.Height / 2));
             var queue = new List<(AutomationElement El, bool Cached)> { (root, true) };
-            var hash = new HashCode();
+            var nodes = new List<int>();
             int i = 0;
-            while (i < queue.Count && i < 500 && clock.ElapsedMilliseconds < 120 && !TimedOut)
+            while (i < queue.Count && nodes.Count < 500 && clock.ElapsedMilliseconds < 120 && !TimedOut)
             {
                 var (node, cached) = queue[i++];
-                if (Read(node) is { } info) { hash.Add((int)info.Box.X); hash.Add((int)info.Box.Y); }
                 var kids = Kids(node, cached);
-                queue.AddRange(kids.Kids.Take(60).Select(k => (k, kids.Cached)));
+                cut |= kids.Kids.Length > 60;
+                var next = i;
+                foreach (var kid in kids.Kids.Take(60))
+                {
+                    if (Read(kid) is not { } info) continue;
+                    nodes.Add(HashCode.Combine((int)info.Box.X, (int)info.Box.Y));
+                    // Of a part that does not show, where it is tells enough.
+                    if (Leaves.Contains(info.Type) || (!Empty(info.Box) && !Intersects(info.Box, frame))) continue;
+                    if (info.Box.Contains(first)) queue.Insert(next++, (kid, kids.Cached)); else queue.Add((kid, kids.Cached));
+                }
             }
-            return i > 3 ? hash.ToHashCode() : null;
+            return nodes.Count > 3 ? new Glance(nodes, i >= queue.Count && !cut && failures == failed) : null;
         }
     }
 

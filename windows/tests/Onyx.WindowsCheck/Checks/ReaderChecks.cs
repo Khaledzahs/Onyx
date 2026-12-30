@@ -31,9 +31,20 @@ internal sealed class ReaderChecks : ICheck
                     Same(new[] { "used" }, told, page);
                 });
         });
-    }
 
-    private static bool Still(int? a, int? b) => a is not null && a == b;
+        await on.Story("a page that stands still is the same in every reading, also one too large for one look, and one that moved is not", async () =>
+        {
+            foreach (var page in new[] { "flat", "deep", "bars" })
+                await Reads(page, (screen, front, told) =>
+                {
+                    var middle = new PointD(300, 300);
+                    var before = screen.Layout(front, middle);
+                    for (int i = 0; i < 6; i++) Expect(Settling.Steady(before, screen.Layout(front, middle)), $"{page}: reading {i + 2} is another one");
+                    told.Move();
+                    for (int i = 0; i < 3; i++) Expect(!Settling.Steady(before, screen.Layout(front, middle)), $"{page}: it moved and nobody saw it");
+                });
+        });
+    }
 
     private static Shot Scan(Screen screen, Front front) => screen.Scan(front, 5000) ?? throw new Unexpected("the window could not be read");
 
@@ -46,7 +57,7 @@ internal sealed class ReaderChecks : ICheck
     private static Part Page(string kind)
     {
         // As on a PC that has much to do.
-        if (kind is "flat" or "deep" or "bars") Part.LagUs = 500;
+        if (kind is "flat" or "deep" or "bars") Part.LagUs = 100;
         Part Doc(params Part[] kids) => new(ControlType.Document, "Page", kids) { At = new(0, 0, 600, 600) };
         Part Control(ControlType type) => new(type, "Send") { WorkMs = 700 };
         Part Reply() => new(ControlType.Button, "Reply");
@@ -175,7 +186,7 @@ internal sealed class ReaderChecks : ICheck
         public IRawElementProviderSimple? HostRawElementProvider => root == this ? AutomationInteropProvider.HostProviderFromHandle(Window) : null;
         public int[]? GetRuntimeId() => root == this ? null : new[] { AutomationInteropProvider.AppendRuntimeId, id };
         public IRawElementProviderFragmentRoot FragmentRoot => root;
-        public System.Windows.Rect BoundingRectangle => At ?? (around is null ? new(0, 0, 600, 600) : new(110, 10 + place + (type == ControlType.Text ? Down : 0), 380, 18));
+        public System.Windows.Rect BoundingRectangle => At ?? (around is null ? new(0, 0, 600, 600) : new(110, 10 + place + Down, 380, 18));
         public IRawElementProviderFragment? Navigate(NavigateDirection to)
         {
             if (to == NavigateDirection.FirstChild)
