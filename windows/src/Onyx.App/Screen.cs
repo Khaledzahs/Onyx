@@ -41,6 +41,8 @@ internal sealed class Screen : IDisposable
     // Mac: 300 ms, 3000 nodes, 260 controls. UI Automation costs one cross-process call per node with children,
     // so the time budget is longer here.
     public const int ScanBudgetMs = 800, MostNodes = 3000, MostItems = 260;
+    /// <summary>Children of one control that a read and the quick check look at.</summary>
+    private const int MostKids = 400, CheckKids = 120;
 
     /// <summary>
     /// UI Automation limits. A hung app must not hang Onyx: one call waits at most this long, and a read stops after
@@ -374,7 +376,7 @@ internal sealed class Screen : IDisposable
         var found = new List<(AutomationElement El, Info Info, string Role, bool KidsCached)>();
         RectD frame;
         int index = 0, total;
-        bool web = false, webReady = false;
+        bool web = false, webReady = false, cut = false;
         List<Item> items;
         var walkMs = budgetMs * 85 / 100;
         using (cache.Activate())
@@ -404,7 +406,12 @@ internal sealed class Screen : IDisposable
                     web = true;
                     if (kids.Kids.Length > 0) webReady = true;
                 }
-                foreach (var k in kids.Kids.Take(400)) queue.Add((k, inWindow && info.Type != ControlType.Menu, info.Type, false, kids.Cached));
+                var inside = inWindow && info.Type != ControlType.Menu;
+                var shown = kids.Kids;
+                // In a long list the rows that are scrolled away must not take the place of those that show.
+                if (inside && shown.Length > MostKids) shown = shown.Where(k => Read(k) is { } i && (Empty(i.Box) || Intersects(i.Box, frame) || i.Type == ControlType.Menu)).ToArray();
+                cut |= shown.Length > MostKids;
+                foreach (var k in shown.Take(MostKids)) queue.Add((k, inside, info.Type, false, kids.Cached));
             }
             total = queue.Count;
             // Labels may need the text inside a control; check marks come from the cache. Both inside the same clock.
@@ -412,7 +419,7 @@ internal sealed class Screen : IDisposable
             items = All();
             if (editors.Apart(items.Where(i => i.Target.Hint is not null).Select(i => Key(i.Element)))) items = All();
         }
-        return new Shot(front, frame, items, index == total && !TimedOut, clock.Elapsed.TotalMilliseconds) { Web = web, WebReady = webReady };
+        return new Shot(front, frame, items, index == total && !cut && !TimedOut, clock.Elapsed.TotalMilliseconds) { Web = web, WebReady = webReady };
     }
 
     /// <summary>
@@ -605,6 +612,7 @@ internal sealed class Screen : IDisposable
         timeouts = 0;
         var nodes = new List<int>();
         int i = 0;
+        var cut = false;
         var queue = new List<(AutomationElement El, bool Cached)>();
         using (light.Activate())
         {
@@ -629,12 +637,13 @@ internal sealed class Screen : IDisposable
                 catch (Exception e) { Failed("check", e); nodes.Add(0); continue; }
                 if (Leaves.Contains(type)) continue;
                 var kids = Kids(node, cached);
-                foreach (var k in kids.Kids.Take(120)) queue.Add((k, kids.Cached));
+                cut |= kids.Kids.Length > CheckKids;
+                foreach (var k in kids.Kids.Take(CheckKids)) queue.Add((k, kids.Cached));
             }
         }
         if (TimedOut || nodes.Count < 2) return null;
-        // Whole only when the walk reached the end of the tree. Stopped by the clock or the node limit: only a prefix.
-        var whole = i >= queue.Count;
+        // Whole only when the walk reached the end of the tree. Stopped by the clock or the node limit, or a long list cut short: only a prefix.
+        var whole = i >= queue.Count && !cut;
         return new Glance(nodes, whole);
     }
 

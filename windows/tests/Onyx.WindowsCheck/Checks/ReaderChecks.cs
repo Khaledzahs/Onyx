@@ -44,6 +44,18 @@ internal sealed class ReaderChecks : ICheck
                     for (int i = 0; i < 3; i++) Expect(!Settling.Steady(before, screen.Layout(front, middle)), $"{page}: it moved and nobody saw it");
                 });
         });
+
+        await on.Story("in a long list that is scrolled down the rows that show are read, and a list cut short does not pass for a whole one", async () =>
+        {
+            await Reads("long list", (screen, front, told) =>
+            {
+                var shot = Scan(screen, front);
+                Same(Enumerable.Range(580, 20).Select(i => "row " + i), shot.Targets.Select(t => t.Label), "the rows");
+                Expect(shot.Complete, "all that shows was read, and it does not say so");
+                Expect(screen.Check(front) is { Whole: false }, "the quick check saw only the start of the list and calls itself whole");
+            });
+            await Reads("wide list", (screen, front, told) => Expect(!Scan(screen, front).Complete, "450 parts show, 400 were looked at, and it calls itself complete"));
+        });
     }
 
     private static Shot Scan(Screen screen, Front front) => screen.Scan(front, 5000) ?? throw new Unexpected("the window could not be read");
@@ -61,7 +73,7 @@ internal sealed class ReaderChecks : ICheck
         Part Doc(params Part[] kids) => new(ControlType.Document, "Page", kids) { At = new(0, 0, 600, 600) };
         Part Control(ControlType type) => new(type, "Send") { WorkMs = 700 };
         Part Reply() => new(ControlType.Button, "Reply");
-        Part Side() => new(ControlType.Group, "", new Part(ControlType.Group, "", Text("another chat")) { SlowMs = 600, At = new(0, 0, 90, 90) }) { At = new(0, 0, 90, 90) };
+        Part Side() => new(ControlType.Group, "", new Part(ControlType.Group, "", Text("another chat")) { SlowMs = 450, At = new(0, 0, 90, 90) }) { At = new(0, 0, 90, 90) };
         Part[] Said() => Times(6, i => Text("message " + i));
         Part Chat(params Part[] kids) => new(ControlType.Group, "", kids) { At = new(100, 0, 400, 400) };
         return kind switch
@@ -81,7 +93,7 @@ internal sealed class ReaderChecks : ICheck
             "wide list" => Doc(new Part(ControlType.List, "log", Times(450, i => Text("cell " + i)))),
             "fails" or "fails once" => Doc(Group(Reply()), Group(new Part(ControlType.Group, "", Reply()) { Fails = kind == "fails" ? int.MaxValue : 1 })),
             "chat" => Doc(Chat(Said()), Side(), Side()),
-            "slow chat" => Doc(Chat([.. Said(), .. Times(4, i => new(ControlType.Group, "", Text("a picture")) { SlowMs = 600 })])),
+            "slow chat" => Doc(Chat([.. Said(), .. Times(4, i => Group(new Part(ControlType.Group, "", Text("a picture")) { SlowMs = 900 }))])),
             "new" => new(ControlType.Window, "Window", Text("one"), Text("two")) { Empty = 1 },
             _ => throw new ArgumentException(kind),
         };
