@@ -74,6 +74,9 @@ internal sealed class ReaderChecks : ICheck
             await Reads("chat", (screen, front, told) => Same(said, screen.Words(front, box), "slow parts beside the chat"));
             await Reads("slow chat", (screen, front, told) => Same(said.Append(Screen.More), screen.Words(front, box), "slow parts in the chat"));
         });
+
+        await on.Story("a window that was empty at the first look does not end the use of the cache", async () =>
+            await Reads("new", (screen, front, told) => { Scan(screen, front); Expect(screen.CachedKidsWork, "every read asks the app for each part from now on"); }));
     }
 
     private static Shot Scan(Screen screen, Front front) => screen.Scan(front, 5000) ?? throw new Unexpected("the window could not be read");

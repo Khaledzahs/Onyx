@@ -205,17 +205,18 @@ internal sealed class Screen : IDisposable
     /// Cleared if a window root ever has no cached children while a live read finds some. That would mean this Windows
     /// build does not cache children as documented, and every read then asks the app directly (slower, still right).
     /// </summary>
-    private volatile bool cachedKidsWork = true;
+    internal volatile bool CachedKidsWork = true;
 
-    private void CheckCachedKids(AutomationElement root)
+    private void CheckCachedKids(AutomationElement root, nint hwnd)
     {
-        if (!cachedKidsWork) return;
+        if (!CachedKidsWork) return;
         try
         {
             if (root.CachedChildren is { Length: > 0 }) return;
-            if (root.FindAllChildren(controls).Length > 0)
+            // A window that is just being built had none a moment ago and has some now, so it is fetched once more.
+            if (root.FindAllChildren(controls).Length > 0 && automation.FromHandle(hwnd).CachedChildren is not { Length: > 0 })
             {
-                cachedKidsWork = false;
+                CachedKidsWork = false;
                 Native.Log("cached children", new NotSupportedException("UI Automation did not cache children; reading live"));
             }
         }
@@ -229,7 +230,7 @@ internal sealed class Screen : IDisposable
     /// </summary>
     private (AutomationElement[] Kids, bool Cached) Kids(AutomationElement el, bool cached)
     {
-        if (cached && cachedKidsWork)
+        if (cached && CachedKidsWork)
         {
             try { if (el.CachedChildren is { } c) return (c, false); }
             catch (Exception e) { Native.Log("cached children", e); }
@@ -394,7 +395,7 @@ internal sealed class Screen : IDisposable
         {
             if (Root(front.Hwnd) is not { } root || Read(root) is not { } top) return null;
             frame = Empty(top.Box) ? new RectD(-1e6, -1e6, 2e6, 2e6) : top.Box;
-            CheckCachedKids(root);
+            CheckCachedKids(root, front.Hwnd);
             var queue = new List<(AutomationElement El, bool InWindow, ControlType Parent, bool IsRoot, bool KidsCached)>();
             foreach (var popup in front.Popups())
                 if (Root(popup) is { } p) queue.Add((p, false, ControlType.Window, false, true));
