@@ -36,7 +36,8 @@ internal sealed partial class Voice
     {
         if (!settings.Speak || Spoken.For(text) is not var (words, language) || !speaker.Speaks(language)) { await Task.Delay(Engine.ReadMs(text), token); return true; }
         var (turn, over) = (before, new TaskCompletionSource());
-        before = over.Task;
+        // Called off while it waits, it is over before the text in front of it is.
+        before = Task.WhenAll(turn, over.Task);
         texts.Add(text);
         begins = true;
         try
