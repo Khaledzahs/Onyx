@@ -157,6 +157,22 @@ internal sealed class Hello : Sheet
     /// <summary>Nobody is there, or an app fills the screen: a game, a film, a presentation.</summary>
     internal static Func<bool> Covered { get; set; } = () => SHQueryUserNotificationState(out var state) == 0 && state is >= 1 and <= 4;
 
+    /// <summary>
+    /// Nobody can see <paramref name="window"/>: the app in front fills the whole screen it is on. A game on another screen does not count, nor does Onyx itself.
+    /// shortcut: a game that is not in front, because the owner is on another screen just now, is not noticed; look through all the windows above if that ever costs too much.
+    /// </summary>
+    internal static bool Over(nint window)
+    {
+        var front = Native.GetForegroundWindow();
+        return front != 0 && Native.Pid(front) != Environment.ProcessId && !Front.IsShell(front) && Fills(Native.Frame(front), Native.MonitorFromWindow(window, Native.MONITOR_DEFAULTTONEAREST));
+    }
+
+    internal static bool Fills(Native.RECT app, nint screen)
+    {
+        var info = new Native.MONITORINFO { cbSize = Marshal.SizeOf<Native.MONITORINFO>() };
+        return Native.GetMonitorInfoW(screen, ref info) && info.rcMonitor is var all && app.Left <= all.Left && app.Top <= all.Top && app.Right >= all.Right && app.Bottom >= all.Bottom;
+    }
+
     /// <summary>Notes this start. True: the one before was only a moment ago.</summary>
     internal static bool Repeated()
     {

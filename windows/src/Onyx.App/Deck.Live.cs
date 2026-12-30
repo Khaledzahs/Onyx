@@ -55,7 +55,7 @@ internal sealed partial class Deck
         RefreshSight();
         RefreshFoot(e);
         // One still picture where none move, but not for a window that nobody sees: every step of a request comes by here.
-        if (!beat.On && WindowState != WindowState.Minimized) holo.Move(0, speaks ? 0 : null, 0);
+        if (!beat.On && !covered && WindowState != WindowState.Minimized) holo.Move(0, speaks ? 0 : null, 0);
     }
     private bool wasBusy;
 

@@ -23,6 +23,9 @@ internal sealed partial class HudPages
     private string needed = "", told = "";
     private int microphones = -1;
 
+    /// <summary>Its orb stands still while something covers the console, and goes on after it.</summary>
+    public void Still(bool covered) => beat.IsEnabled = !covered && live && orb.IsVisible && Look.Motion();
+
     private Orb Ball(double radius)
     {
         orb = new Orb(radius);

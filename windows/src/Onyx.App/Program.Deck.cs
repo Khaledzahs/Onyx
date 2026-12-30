@@ -102,7 +102,9 @@ internal sealed partial class Main
     }
 
     /// <summary>The camera runs while the owner wants it and is there: not on the lock screen and not while the PC sleeps.</summary>
-    private void Watch() { if (Sight is { } s) _ = s.Turn(Settings.Sight && !locked && !asleep); }
+    private void Watch() { if (Sight is { } s) _ = s.Turn(Settings.Sight && !Away); }
+    /// <summary>The PC is locked or asleep.</summary>
+    public bool Away => locked || asleep;
 
     /// <summary>The hand on the pointer: where its tip was, whether it holds the button, and since when.</summary>
     private (HandSign Sign, PointD Tip) hand;
