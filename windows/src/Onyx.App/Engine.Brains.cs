@@ -224,7 +224,7 @@ internal sealed partial class Engine
         if (!OnClaude) return e.Message;
         try { if (ClaudeSession.Executable() is null) return InstallText; }
         catch (BrainError cmd) { return cmd.Message; }
-        return e.Message.Contains("signed in", StringComparison.OrdinalIgnoreCase) ? e.Message + " " + (settings.Model.Paid ? KeyText : SignInText) : e.Message;
+        return Trouble.SignedOut(e) ? e.Message + " " + (settings.Model.Paid ? KeyText : SignInText) : e.Message;
     }
 }
 

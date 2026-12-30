@@ -87,6 +87,12 @@ public class MicStateTests
     {
         Assert.Equal("AI, usage limit reached", Trouble.Of(new BrainError("You have hit your limit. It resets at 7 pm.")));
         Assert.Equal("AI, not signed in", Trouble.Of(new BrainError("Claude Code is not signed in.")));
+        foreach (var said in new[] { "Claude: Not logged in · Please run /login", "Claude: OAuth token has expired", "Claude: Failed to authenticate." })
+        {
+            Assert.True(Trouble.SignedOut(new BrainError(said)), said);
+            Assert.True(Trouble.Lasts(new BrainError(said)), said);
+        }
+        Assert.False(Trouble.SignedOut(new BrainError("Claude took too long, so I stopped. Try again.")));
         Assert.Equal("took too long", Trouble.Of(new TaskCanceledException()));
         Assert.DoesNotContain("secret", Trouble.Of(new BrainError("secret words")));
         Assert.DoesNotContain("secret", Trouble.Of(new InvalidOperationException("secret words")));
