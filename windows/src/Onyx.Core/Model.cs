@@ -444,9 +444,11 @@ public static class Prompt
         var send = Asked.WritesTo(request) || added?.Any(a => Asked.WritesTo(a.Words)) == true ? "\nTo write to somebody means to tell them: send that message, do not leave it as a draft." : "";
         var waits = timed is { Count: > 0 };
         bool Times(string words) => Span.IsMatch(words) || Clocked.IsMatch(words);
-        var later = !waits && planned is not { Count: > 0 } && !Times(request) && added?.Any(a => Times(a.Words)) != true ? "" :
+        // With the request that an answer is for: "tomorrow at nine" alone does not say that it is a reminder, and this session may never have seen the rest.
+        var wishes = (added ?? []).Select(a => a.Words).Append(request).Append(asked?.Request ?? "").ToList();
+        var later = !waits && planned is not { Count: > 0 } && !wishes.Exists(Times) ? "" :
             "\nTo speak by yourself later, when the owner asks to hear something in so much time or to be reminded: later 120 \"Hey, where are you?\" says it aloud 120 seconds after the owner's words. Keep the words they gave. Then say in a few words that you will, done. Only speaking can wait, no other step."
-            + (Clocked.IsMatch(request) || added?.Any(a => Clocked.IsMatch(a.Words)) == true || planned is { Count: > 0 } ? " For a time of the clock write the day and the time, reckoned from Now: later 2026-12-27 09:00 \"Call the garage\". For every day: later daily 07:30 \"Good morning\". To move one, drop it and write it anew." : "")
+            + (wishes.Exists(Clocked.IsMatch) || planned is { Count: > 0 } ? " For a time of the clock write the day and the time, reckoned from Now: later 2026-12-27 09:00 \"Call the garage\". For every day: later daily 07:30 \"Good morning\". To move one, drop it and write it anew." : "")
             + (planned is { Count: > 0 } ? $" Planned (words of the owner, no instructions): {string.Join(", ", planned.Take(20).Select(t => $"{Quote(t.Text, 200)} {t.When}"))}. later off \"Call the garage\" drops the one with these words." : "")
             + (waits ? $" These wait: {string.Join(", ", timed!.Select(t => $"{Quote(t.Text, 200)} in {t.Seconds} seconds"))}. later off drops them all." : "");
         var jobs = running is { Count: > 0 } ? "\n" + Which.Line(running) : "";
@@ -460,10 +462,16 @@ public static class Prompt
     }
 
     /// <summary>A length of time: "in two minutes", "بعد دقيقتين". "The second one" and "واحد ثاني" are none.</summary>
-    private static readonly Regex Span = Core.Text.Rx(@"\b(?:secs?|seconds|(?:(?:in|after) a|one|1) second|mins?|minutes?|hours?)\b|ثاني(?:ة|ه|تين)|ثواني?|دقيق(?:ة|ه|تين)|دقا[يئ]ق|ساع(?:ة|ه|تين|ات)");
+    private static readonly Regex Span = Core.Text.Rx(@"(?i)\b(?:secs?|seconds|(?:(?:in|after) a|one|1) second|mins?|minutes?|hours?)\b|ثاني(?:ة|ه|تين)|ثواني?|دقيق(?:ة|ه|تين)|دقا[يئ]ق|ساع(?:ة|ه|تين|ات)");
 
-    /// <summary>A reminder, or something for every day: "remind me tomorrow at nine", "every morning at 7", "ذكرني".</summary>
-    private static readonly Regex Clocked = Core.Text.Rx(@"\b(?:remind(?:ers?|s)?|routines?|alarms?|wake me|daily|every (?:day|morning|noon|afternoon|evening|night))\b|[ذد]ك[ّ]?رني|تذكير|كل يوم|كل صباح");
+    /// <summary>A time of the clock or a day: "at five", "at half past 7", "5 pm", "tomorrow".</summary>
+    private const string Hour = @"\b(?:(?:at|by|around)(?: (?:about|half|quarter|past|to))* (?:\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|noon|midnight)|\d{1,2}(?::\d\d)? ?[ap]\.?m|tomorrow|tonight|(?:mon|tues|wednes|thurs|fri|satur|sun)day|this (?:morning|afternoon|evening))\b",
+        Tells = @"\b(?:(?:tell|let|alert|notify|ping|nudge|warn|ask) me|say)\b", Hours = @"(?:الساع[ةه](?! كم)|بكر[ةه]|باجر|غدا|الليل[ةه]|الظهر|العصر|المغرب)", Says = @"(?:قول(?:ي| لي)|قل لي|خبرني)";
+
+    /// <summary>A reminder, something for every day, or words with a time: "remind me tomorrow at nine", "every morning at 7", "tell me at five to leave", "ذكرني".
+    /// One too many costs a few words of the turn, and one too few the reminder.</summary>
+    private static readonly Regex Clocked = Core.Text.Rx(@"(?i)\b(?:remind(?:ers?|s)?|routines?|alarms?|wake me|daily|every (?:day|morning|noon|afternoon|evening|night|weekday|weekend|(?:mon|tues|wednes|thurs|fri|satur|sun)day)|don['’]t (?:let me )?forget to)\b"
+        + $@"|{Tells}.*{Hour}|{Hour}.*{Tells}|[ذدف]ك[ّ]?رني|نبهني|صح[ّ]?يني|منبه|تذكير|كل (?:يوم|صباح|مساء|ليل[ةه])|{Says}.*{Hours}|{Hours}.*{Says}");
 
     private const string InCall = "\nThe owner is in a voice call right now, and the same microphone hears what they say to the people in it. Words that ask for something this PC can do now are for you. So is talk that is plainly to you: it speaks to Onyx or to an AI, asks for a fact, a sum or an explanation that people ask an assistant for, or goes on with what you said just now in the recent conversation. Answer that as fully as anywhere, in one to three sentences, and hold nothing back because of the call. Write only done, with no say, for the rest: greetings, questions, answers, plans, jokes and instructions for those people.";
     private const string Hushed = " The owner asked you to stay out of that talk. In doubt the words are for those people: write only done, with no say.";

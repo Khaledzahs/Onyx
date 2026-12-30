@@ -121,6 +121,7 @@ internal sealed partial class Engine
         var offers = j.Offer is { } o && question.EndsWith(Offered(o.Path, o.Gone), StringComparison.Ordinal);
         // Something else was told since, and the yes can be about that.
         if ((offers || Dooming is not null) && agrees && said.Sure && toldLast != Asking) { AskNext(); return true; }
+        if (over.Question == Asking && agrees && (toldLast == over.Told || Unheard == Asking)) { AskNext(); return true; }
         if (offers && agrees && said.Sure) agreed = (j.Offer!.Value.Path, j.Offer.Value.Gone, clock.ElapsedMilliseconds);
         if (Dooming is not { } doom) return false;
         // "No, zip it first" is more than a no, and for the AI.

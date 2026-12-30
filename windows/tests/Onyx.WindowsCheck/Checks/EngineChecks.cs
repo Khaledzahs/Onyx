@@ -142,6 +142,60 @@ internal sealed class EngineChecks : ICheck
             }
         });
 
+        await on.Story("an AI that was out of reach at the start is ready again with its first answer, and by itself; the sign-in is only spoken of when it is that", async () =>
+        {
+            const string Late = "Claude took too long, so I stopped. Try again.", Out = "Claude: Not logged in · Please run /login";
+            var checks = 0;
+            async Task<Rig> Fails(string says, int times, int againMs)
+            {
+                checks = 0;
+                var rig = await Rig.Start(Chat(), new ScriptedBrain(_ => "say \"Dry.\"\ndone") { Hello = _ => ++checks <= times ? throw new BrainError(says) : Task.CompletedTask }, limits: Rig.Small with { CheckAgainMs = againMs });
+                await rig.Until(e => !e.Claude.StartsWith("Checking", StringComparison.Ordinal), "the first check");
+                return rig;
+            }
+            using (var rig = await Fails(Late, 9, 60_000))
+            {
+                Expect(await rig.Get(e => !e.ClaudeReady && e.Claude == Late), "after the check: " + await rig.Get(e => e.Claude));
+                await rig.Say("what is the weather");
+                Expect(await rig.Get(e => e.ClaudeReady && e.Claude != Late), "it answered, and still says: " + await rig.Get(e => e.Claude));
+            }
+            using (var rig = await Fails(Late, 2, 200))
+            {
+                await rig.Until(e => e.ClaudeReady, "the check to be done again", 5);
+                Expect(checks == 3, $"{checks} checks");
+            }
+            using (var rig = await Fails(Out, 9, 100))
+            {
+                Expect(await rig.Get(e => e.Claude) == Out + " " + Engine.SignInText, "signed out: " + await rig.Get(e => e.Claude));
+                await Task.Delay(600);
+                Expect(checks == 1, $"signed out, and checked {checks} times");
+            }
+        });
+
+        await on.Story("a start-up check that gets no answer ends, and says so", async () =>
+        {
+            using var rig = await Rig.Start(Chat(), new ScriptedBrain(_ => "done") { Hello = token => Task.Delay(Timeout.Infinite, token) }, limits: Rig.Small with { NoAnswerMs = 300, CheckAgainMs = 60_000 });
+            await rig.Until(e => !e.Claude.StartsWith("Checking", StringComparison.Ordinal), "the check to end", 4);
+            Expect(await rig.Get(e => !e.ClaudeReady), "it is ready without an answer");
+        });
+
+        await on.Story("a deleted request leaves the activity list too, and comes back with it", async () =>
+        {
+            var settings = new Settings();
+            using var rig = await Rig.Start(Chat(), new ScriptedBrain(_ => "say \"Dry.\"\ndone"), settings);
+            string All(Engine e) => string.Join(" | ", e.Feed.Select(m => m.Text));
+            await rig.Say("what is the weather"); await rig.Say("something private"); await rig.Say("how late is it");
+            var was = await rig.Get(All);
+            Expect(was.Contains("something private"), "it was never there: " + was);
+            await rig.Do(e => e.Forget(e.History[1].Done.Id));
+            var now = await rig.Get(All);
+            Expect(!now.Contains("private") && now.Contains("weather") && now.Contains("how late"), "one deleted: " + now);
+            await rig.Do(_ => Expect(settings.Undo(), "no undo"));
+            Same(was, await rig.Get(All), "after the undo");
+            await rig.Do(e => e.ClearHistory());
+            Same("", await rig.Get(All), "all deleted");
+        });
+
         await on.Story("what failed before it did anything can be tried again, in the same words and with the same doubt who said it", async () =>
         {
             foreach (var (words, openMic, doubt) in new[] { ("send running late to Maiz on Discord", false, false), ("Onyx, send running late to Maiz on Discord", true, false), ("what is the weather", true, true) })

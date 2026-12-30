@@ -13,11 +13,14 @@ public static class Trouble
     /// <summary>Asking again in a moment cannot help: the limit is reached, nobody is signed in, or the program is not there.</summary>
     public static bool Lasts(BrainError e) => Ai(e.Message) is "usage limit reached" or "not signed in" or "not installed or did not start";
 
+    /// <summary>It is about the sign-in or the key, so the owner has to be told where to do that.</summary>
+    public static bool SignedOut(BrainError e) => Ai(e.Message) is "not signed in";
+
     private static string Ai(string says)
     {
         bool Has(params string[] any) => any.Any(a => says.Contains(a, StringComparison.OrdinalIgnoreCase));
         return Has("limit", "quota", "credit", "429") ? "usage limit reached"
-            : Has("signed in", "sign in", "API key", "401", "403") ? "not signed in"
+            : Has("signed in", "sign in", "logged in", "/login", "OAuth", "authenticat", "API key", "401", "403") ? "not signed in"
             : Has("not installed", "could not start", "shim") ? "not installed or did not start"
             : Has("too long") ? "took too long"
             : Has("broke off", "cut off", "stopped") ? "the answer broke off"

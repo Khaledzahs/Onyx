@@ -24,19 +24,31 @@ public static partial class Outgoing
         Thing = @"(?![ _-]*(?:manager|field|box|page|screen|reset|polic|security|safety|hygiene|protect|generator|hint|prompt|dialog|window|entry|length|strength|rule|requirement|option|setting|button|link|email)\p{L}*)",
         Between = @"(?:[^\S\n]+(?!(?:and|or|but|so|because|then|when|if|while|و|او|لكن)(?!\p{L}))[\w'’&/@-]+(?:\.\w+)*)",
         Number = @"(?:zero|oh|one|two|three|four|five|six|seven|eight|nine|double|triple|صفر|واحد|اثنين|ثلاثة|ثلاثه|اربعة|اربعه|أربعة|خمسة|خمسه|ستة|سته|سبعة|سبعه|ثمانية|ثمانيه|تسعة|تسعه)(?!\p{L})",
+        // "My password is, uh, Tiger99", as speech recognition writes a pause.
+        Um = @"(?:u+h+|u+m+|erm?|ok(?:ay)?|well|like|actually|it['’]?s|it is|that['’]?s|هو|هي)(?!\p{L})", Rest = @"(?<![""'`\\\])])[^\S\n]*(?:[,،]|\.{2,}|…)",
         Close = @"[""'`\\\])]*";
     private const RegexOptions How = RegexOptions.IgnoreCase | RegexOptions.CultureInvariant;
 
-    [GeneratedRegex($@"{L}(?:{Strong}|(?<weak>{Weak})){R}{Thing}{Close}{Between}{{0,6}}?(?:['’]s{R}|{Gap}(?:is|are|was|equals|هو|هي|(?<to>to|الى|إلى)){R}|[^\S\n]*(?<sign>[:=]+>?|->|→))", How)]
+    [GeneratedRegex($@"{L}(?:{Strong}|(?<weak>{Weak})){R}{Thing}{Close}{Between}{{0,6}}?(?:['’]s{R}|{Gap}(?:is|are|was|equals|هو|هي|(?<to>to|الى|إلى)){R}|(?<its>{Rest}{Gap}it is|(?:{Rest})?{Gap}it['’]?s){R}|[^\S\n]*(?<sign>[:=]+>?|->|→))", How)]
     private static partial Regex Given();
     /// <summary>"PIN 4821", "the password for the wifi Tiger99": nothing says "is", so only what has a figure counts.</summary>
-    [GeneratedRegex($@"{L}(?:{Strong}{R}{Thing}{Close}{Between}{{0,4}}?|{Weak}{R}{Thing}){Gap}(?=\S*\d|{Number})", How)]
+    [GeneratedRegex($@"{L}(?:{Strong}{R}{Thing}{Close}{Between}{{0,4}}?|{Weak}{R}{Thing})(?:{Rest})?{Gap}(?:{Um}[,،]?{Gap})?(?=\S*\d|{Number})", How)]
     private static partial Regex Beside();
-    /// <summary>"Tiger99 is my password".</summary>
-    [GeneratedRegex($@"(?<v>(?:{Number}[\s,-]*){{3,}}|""[^""\n]+""|[^\s""]+)[^\S\n]*(?<={L}|[^\p{{L}}]|\s)(?:is|was|هو|هي){Gap}(?:(?<my>my|our){Gap}|(?:the|his|her|their|your){Gap})?(?<far>[\w'’-]+{Gap}){{0,3}}?(?:{Strong}|{Weak}){R}{Thing}", How)]
+    /// <summary>"Tiger99 is my password", "use Tiger99 as my password".</summary>
+    [GeneratedRegex($@"(?<v>(?:{Number}[\s,-]*){{3,}}|""[^""\n]+""|[^\s""]+)[^\S\n]*(?<={L}|[^\p{{L}}]|\s)(?:is|was|هو|هي|(?<as>as)){Gap}(?:(?<my>my|our){Gap}|(?:the|his|her|their|your){Gap})?(?<far>[\w'’-]+{Gap}){{0,3}}?(?:{Strong}|{Weak}){R}{Thing}", How)]
     private static partial Regex Turned();
     [GeneratedRegex(@"(?<!\p{L})(?:chang|set|reset|updat|mak|غير|خل)\p{L}*[^\n.?!]{0,60}$", How)]
     private static partial Regex Changes();
+    [GeneratedRegex(@"(?<!\p{L})(?:use|set|put|take|make|keep|استخدم)[^\S\n]+$", How)]
+    private static partial Regex Uses();
+    /// <summary>What a pause leaves between "is" and the value.</summary>
+    [GeneratedRegex($@"\G(?:(?<mark>[^\S\n]*[,،;]+|(?<!\s)[.:…]+|[^\S\n]+[.:…–—-]+(?=[^\S\n]))|[^\S\n]+{Um})+", How)]
+    private static partial Regex Pause();
+    /// <summary>"Tell me what the password is, Onyx".</summary>
+    [GeneratedRegex(@"(?<!\p{L})(?:what|where|which|how|whether|if|شنو|وين|ايش|شو)(?!\p{L})[^\n.?!]*$", How)]
+    private static partial Regex Wonders();
+    [GeneratedRegex("""\G["'”’).!?…]*[^\S\n]*(?:\n|\z)""", How)]
+    private static partial Regex Ends();
 
     /// <summary>What needs no word in front of it.</summary>
     [GeneratedRegex("""
@@ -105,8 +117,15 @@ public static partial class Outgoing
         for (var m = Given().Match(text); m.Success;)
         {
             var end = m.Index + m.Length;
-            var weak = m.Groups["weak"].Success || (m.Groups["to"].Success && !Changes().IsMatch(text[Math.Max(0, m.Index - 80)..m.Index]));
-            if (Value(text, end, weak, m.Groups["sign"].Success) is { } v)
+            var weak = m.Groups["weak"].Success || m.Groups["its"].Success || (m.Groups["to"].Success && !Changes().IsMatch(text[Math.Max(0, m.Index - 80)..m.Index]));
+            var sign = m.Groups["sign"].Success;
+            var pause = sign ? Match.Empty : Pause().Match(text, end);
+            var value = Value(text, end + pause.Length, weak, sign);
+            var marks = string.Concat(pause.Groups["mark"].Captures.Select(c => c.Value.Trim()));
+            // "The password is, I think, wrong": after a pause a plain word is the value only when the sentence ends with it.
+            if (value is { } p && marks.Length > 0 && !marks.Contains(':') && "\"'`“«".IndexOf(text[p.From - 1]) < 0
+                && (marks == "." || !Ends().IsMatch(text, p.To) || Wonders().IsMatch(text[Math.Max(0, m.Index - 80)..m.Index]))) value = Value(text, end + pause.Length, true, false);
+            if (value is { } v)
             {
                 // In a web address the next name begins at the &.
                 if (m.Index > 0 && text[m.Index - 1] is '?' or '&' && text.IndexOf('&', v.From, v.To - v.From) is > 0 and var cut) v.To = cut;
@@ -119,7 +138,8 @@ public static partial class Outgoing
         {
             var v = m.Groups["v"];
             var said = v.Value.Trim('"', '\'', ' ', ',', '(', ')', ':');
-            if (said.Length > 0 && (v.Value[0] == '"' || Shaped(said) || SaidNumber().IsMatch(said) || (m.Groups["my"].Success && !m.Groups["far"].Success && !Plain(said))))
+            if (said.Length > 0 && (v.Value[0] == '"' || Shaped(said) || SaidNumber().IsMatch(said) || (m.Groups["my"].Success && !m.Groups["far"].Success && !Plain(said)
+                && (!m.Groups["as"].Success || Uses().IsMatch(text[Math.Max(0, v.Index - 20)..v.Index])))))
                 found.Add((v.Index + v.Value.IndexOf(said, StringComparison.Ordinal), v.Index + v.Value.IndexOf(said, StringComparison.Ordinal) + said.Length));
         }
         // What was taken out before, as in a retry, is no secret.

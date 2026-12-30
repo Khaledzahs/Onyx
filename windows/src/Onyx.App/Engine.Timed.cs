@@ -78,9 +78,10 @@ internal sealed partial class Engine
         {
             // In short waits: the clock on the wall can be set, and a long one ends late after the PC slept.
             while (one.Left is > 0 and var left) { await Task.Delay((int)Math.Min(left, 30_000)); if (!timed.Contains(one)) return; }
-            // Not into the owner's words while the key is down, and not between a question and its answer: a yes would seem to be for this.
-            while (timed.Contains(one) && (Listening || Question is not null)) await Task.Delay(40);
-            while (timed.Contains(one) && Nobody()) { await Task.Delay(300); while (timed.Contains(one) && (Listening || Question is not null)) await Task.Delay(40); }
+            // Not into the owner's words while the key is down, and not between a question and its answer. One that nobody answers must not cost them the reminder.
+            async Task Gap() { for (var waits = Stopwatch.StartNew(); timed.Contains(one) && (Listening || Question is not null && waits.ElapsedMilliseconds < limits.AskedMs);) await Task.Delay(40); }
+            await Gap();
+            while (timed.Contains(one) && Nobody()) { await Task.Delay(300); await Gap(); }
             if (!timed.Remove(one)) return;
             if (one.Daily)
             {
@@ -97,8 +98,21 @@ internal sealed partial class Engine
             OnTime = true;
             try { Say(one.Text); } finally { OnTime = false; }
             Changed?.Invoke();
+            await AsksAgain(one.Text);
         }
         catch (Exception e) { Native.Log("reminder", e); }
+    }
+
+    /// <summary>What was last told over an open question, and that question. A yes can be meant for this until the question is told again.</summary>
+    private (string Told, string? Question) over;
+
+    /// <summary>This was told over a question that nobody answered. The question comes again when there was time to read it.</summary>
+    private async Task AsksAgain(string told)
+    {
+        if (Question is null) return;
+        over = (told, Asking);
+        await Task.Delay(ReadMs(told));
+        if (toldLast != Asking) AskNext();
     }
 
     /// <summary>Encrypted for the owner's Windows account, as what they said is.</summary>
