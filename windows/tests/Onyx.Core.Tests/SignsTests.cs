@@ -133,6 +133,14 @@ public class SignsTests
     public void TheAiLearnsOfTheClockOnlyWhenItIsAskedFor(string words, bool told) =>
         Assert.Equal(told, Prompt.Turn("Discord", Array.Empty<Target>(), words, Array.Empty<string>()).Contains("later daily"));
 
+    /// <summary>The answer can land in a session that never saw the request.</summary>
+    [Theory]
+    [InlineData("remind me to call my mother", "tomorrow at nine", true)]
+    [InlineData("remind me to call my mother", "in ten minutes", true)]
+    [InlineData("open the chat", "the second one", false)]
+    public void TheAnswerToWhenStillTellsOfTheClock(string request, string answer, bool told) =>
+        Assert.Equal(told, Prompt.Turn("Discord", Array.Empty<Target>(), answer, Array.Empty<string>(), asked: ("When?", request)).Contains("later daily"));
+
     [Fact]
     public void TheAiKnowsWhatIsPlanned() => Assert.Contains("\"Call the garage\" on Sunday 27 December 09:00",
         Prompt.Turn("Discord", Array.Empty<Target>(), "what now", Array.Empty<string>(), planned: new[] { ("Call the garage", "on Sunday 27 December 09:00") }));

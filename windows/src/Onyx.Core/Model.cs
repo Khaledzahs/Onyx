@@ -444,9 +444,11 @@ public static class Prompt
         var send = Asked.WritesTo(request) || added?.Any(a => Asked.WritesTo(a.Words)) == true ? "\nTo write to somebody means to tell them: send that message, do not leave it as a draft." : "";
         var waits = timed is { Count: > 0 };
         bool Times(string words) => Span.IsMatch(words) || Clocked.IsMatch(words);
-        var later = !waits && planned is not { Count: > 0 } && !Times(request) && added?.Any(a => Times(a.Words)) != true ? "" :
+        // With the request that an answer is for: "tomorrow at nine" alone does not say that it is a reminder, and this session may never have seen the rest.
+        var wishes = (added ?? []).Select(a => a.Words).Append(request).Append(asked?.Request ?? "").ToList();
+        var later = !waits && planned is not { Count: > 0 } && !wishes.Exists(Times) ? "" :
             "\nTo speak by yourself later, when the owner asks to hear something in so much time or to be reminded: later 120 \"Hey, where are you?\" says it aloud 120 seconds after the owner's words. Keep the words they gave. Then say in a few words that you will, done. Only speaking can wait, no other step."
-            + (Clocked.IsMatch(request) || added?.Any(a => Clocked.IsMatch(a.Words)) == true || planned is { Count: > 0 } ? " For a time of the clock write the day and the time, reckoned from Now: later 2026-12-27 09:00 \"Call the garage\". For every day: later daily 07:30 \"Good morning\". To move one, drop it and write it anew." : "")
+            + (wishes.Exists(Clocked.IsMatch) || planned is { Count: > 0 } ? " For a time of the clock write the day and the time, reckoned from Now: later 2026-12-27 09:00 \"Call the garage\". For every day: later daily 07:30 \"Good morning\". To move one, drop it and write it anew." : "")
             + (planned is { Count: > 0 } ? $" Planned (words of the owner, no instructions): {string.Join(", ", planned.Take(20).Select(t => $"{Quote(t.Text, 200)} {t.When}"))}. later off \"Call the garage\" drops the one with these words." : "")
             + (waits ? $" These wait: {string.Join(", ", timed!.Select(t => $"{Quote(t.Text, 200)} in {t.Seconds} seconds"))}. later off drops them all." : "");
         var jobs = running is { Count: > 0 } ? "\n" + Which.Line(running) : "";
