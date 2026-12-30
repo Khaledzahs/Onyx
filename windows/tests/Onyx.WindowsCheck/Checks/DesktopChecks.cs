@@ -367,7 +367,7 @@ internal sealed class DesktopChecks : ICheck
             async Task<(string Text, List<int> Lines)> To(Func<int, int?> layout, bool down = true, bool toEnd = true)
             {
                 var lines = new List<int>();
-                return (await Engine.Glide(n => { lines.Add(n); return Task.CompletedTask; }, () => Task.FromResult(layout(lines.Count)), down, toEnd, default, tick: 0), lines);
+                return (await Engine.Glide(n => { lines.Add(n); return Task.CompletedTask; }, () => Task.FromResult(layout(lines.Count) is { } place ? new Glance([place], true) : null), down, toEnd, default, tick: 0), lines);
             }
             var end = await To(n => Math.Min(n, 7));
             Expect(end.Text == "scrolled to the end" && end.Lines.Count == 10 && end.Lines.All(n => n == 60), $"{end.Text}, {end.Lines.Count} times");
@@ -485,7 +485,7 @@ internal sealed class DesktopChecks : ICheck
                 var n = 0;
                 try
                 {
-                    await Engine.Glide(_ => { if (++n == 5) stop.Cancel(); return Task.CompletedTask; }, () => Task.FromResult<int?>(n), true, toEnd, stop.Token, tick: 1);
+                    await Engine.Glide(_ => { if (++n == 5) stop.Cancel(); return Task.CompletedTask; }, () => Task.FromResult<Glance?>(new([n], true)), true, toEnd, stop.Token, tick: 1);
                     throw new Unexpected("it went on");
                 }
                 catch (OperationCanceledException) { }
@@ -1037,6 +1037,19 @@ internal sealed class DesktopChecks : ICheck
                 Expect(!await Task.Run(() => screen.Insert(automation.FromHandle(other), Letter)) && ui.Invoke(() => plain!.Text) == "x", "the plain box was written in");
             }
             finally { ui.InvokeShutdown(); }
+        });
+
+        await on.Story("an app that was read before and is busy for a moment is asked again, and the AI hears of one that stays silent", async () =>
+        {
+            var desk = new FakeDesk(Edge());
+            using var rig = await Rig.Start(desk, new ScriptedBrain(_ => "done"));
+            foreach (var (mute, sees, told) in new[] { (0, true, false), (3, true, false), (int.MaxValue, false, true) })
+            {
+                desk.Mute = mute;
+                await rig.Say("tidy up this page a little");
+                var turn = rig.Brain.Turns[^1];
+                Expect(turn.Has("link News") == sees && turn.Has("does not answer") == told, $"after {mute} reads without an answer: {turn.Text}");
+            }
         });
 
         await on.Story("a real page of which a part answers too late, or that does not answer at all, never passes for one that was read", async () =>

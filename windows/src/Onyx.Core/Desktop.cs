@@ -98,7 +98,9 @@ public static class Desktop
     /// <param name="seen">Windows said "down" at some moment of this hold.</param>
     /// <param name="sinceDown">Milliseconds since the hold began.</param>
     /// <param name="sinceRepeat">Milliseconds since the last down of the key, auto-repeat included.</param>
-    public static bool LostKeyUp(bool seen, bool downNow, long sinceDown, long sinceRepeat) => !downNow && sinceDown > 150 && (seen || sinceRepeat > NoRepeatMs);
+    /// <param name="kept">Onyx keeps the key from Windows (<see cref="TalkKey.Swallow"/>). F13 to F24 often come from a macro that never repeats, so only one that did repeat can stop.</param>
+    public static bool LostKeyUp(bool seen, bool downNow, long sinceDown, long sinceRepeat, bool kept = false) =>
+        !downNow && sinceDown > 150 && (seen || (sinceRepeat > NoRepeatMs && (!kept || sinceRepeat < sinceDown)));
     /// <summary>The longest wait before Windows begins to repeat a key is one second.</summary>
     private const int NoRepeatMs = 1200;
 

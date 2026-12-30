@@ -120,6 +120,8 @@ internal static class Program
         }
         // The owner of a program for the check of the voice group, which ends it as a crash does.
         if (args is ["--owner"]) { Console.WriteLine(HumanVoice.Launch(new("ping.exe", "-n 60 127.0.0.1") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true }).Id); Thread.Sleep(60_000); return 0; }
+        // The other program for the checks of the screen group.
+        if (args is ["--page", var page]) return ReaderChecks.Host(page);
         // The same for Mega. Its program is this one again, which stands in for claude.exe: never the real one.
         // Stands in for claude.exe and keeps every byte that it is given: the file with the instructions, and all lines.
         if (args.FirstOrDefault() == "-p" && Environment.GetEnvironmentVariable(OutgoingChecks.Caught) is { Length: > 0 } caught) return OutgoingChecks.StandIn(args, caught);

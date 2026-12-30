@@ -159,5 +159,5 @@ internal sealed partial class FakeDesk
     public int Slid { get; set; }
 
     /// <summary>Stands in for the public one, which always says null: with that the engine skips what it does after a scroll on a real page.</summary>
-    int? IDesk.Layout(Front front) { Layout(front); return AtEnd ? 0 : Did.Count + Slid; }
+    Glance? IDesk.Layout(Front front, PointD? at) { Layout(front); return new([AtEnd ? 0 : Did.Count + Slid], true); }
 }

@@ -123,7 +123,7 @@ internal sealed partial class Engine
         /// <summary>How far a type step got that they cut short.</summary>
         public string Cut = "";
         /// <summary>The page as it was before the last scroll. The next read tells whether it moved.</summary>
-        public (Front Front, int Layout)? Before;
+        public (Front Front, Glance Layout)? Before;
         /// <summary>How long talk in the room has held the steps up, in milliseconds.</summary>
         public long Hushed;
         /// <summary>It had its look at what a click did (<see cref="Unproved"/>).</summary>
@@ -1135,9 +1135,10 @@ internal sealed partial class Engine
         var found = await Task.Run(() => desk.Scan(front), token);
         // A window that is still loading, or a browser that only now turns on UI Automation, lists almost nothing.
         // Per window: a new browser window or Electron window wakes on its own, even when the program is awake.
-        if (!awakeWindows.Contains(front.Hwnd) && found?.HasPage != true)
+        // One that was read before and does not answer is only busy.
+        if (found is null || (!awakeWindows.Contains(front.Hwnd) && !found.HasPage))
         {
-            var limit = desk.Fresh(front.AppPid) ? 8000 : 3000;
+            var limit = awakeWindows.Contains(front.Hwnd) ? 1500 : desk.Fresh(front.AppPid) ? 8000 : 3000;
             var waited = Stopwatch.StartNew();
             while (waited.ElapsedMilliseconds < limit && found?.HasPage != true)
             {
@@ -1147,14 +1148,14 @@ internal sealed partial class Engine
                 if (front.Hwnd == 0) { found = null; continue; }
                 if (desk.Blocked(front)) return new Shot(front, RectD.Zero, Array.Empty<Item>(), true, 0) { Blocked = true };
                 found = await Task.Run(() => desk.Scan(front), token);
-                if (awakeWindows.Contains(front.Hwnd)) break;
+                if (found is not null && awakeWindows.Contains(front.Hwnd)) break;
             }
             j.Wait += waited.Elapsed.TotalMilliseconds;
         }
-        // Waited once: this window does not make later looks wait again.
+        // Waited once: this window does not make later looks wait again, unless it never answered.
         if (awakeWindows.Count > 500) awakeWindows.Clear();
-        awakeWindows.Add(front.Hwnd);
-        var shot = found ?? new Shot(front, RectD.Zero, Array.Empty<Item>(), false, 0);
+        if (found is not null) awakeWindows.Add(front.Hwnd);
+        var shot = found ?? new Shot(front, RectD.Zero, Array.Empty<Item>(), false, 0) { Silent = front.Hwnd != 0 };
         j.Mark.Scan = shot.Ms;
         return shot;
     }
@@ -1296,6 +1297,7 @@ internal sealed partial class Engine
                 toldBlocked = true;
                 history.Add($"failed: {Prompt.Quote(shot.App, 40)} runs as administrator, so Windows blocks reading and using it. Open another app, or say that it is blocked");
             }
+            if (shot.Silent) history.Add($"failed: {Prompt.Quote(shot.App, 40)} does not answer now, so its controls could not be read");
             // Switching Look at pictures off takes effect at once, also for a picture already taken.
             var picture = Sees ? j.Picture : null;
             var around = await Around(j, shot);
@@ -1574,7 +1576,7 @@ internal sealed partial class Engine
             if (j.Before is { } was)
             {
                 j.Before = null;
-                if (await Task.Run(() => desk.Layout(was.Front), token) == was.Layout) history.Add("the page did not move: that is its end");
+                if (Settling.Steady(await Task.Run(() => desk.Layout(was.Front), token), was.Layout)) history.Add("the page did not move: that is its end");
             }
             // A look in an inbox only led to one more round for the chat that it opened.
             // Not while its own unsent words stand there: what is new since they were typed has to stop them, and a new look would hide it.

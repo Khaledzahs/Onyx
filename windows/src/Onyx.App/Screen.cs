@@ -30,6 +30,8 @@ internal sealed record Shot(Front Front, RectD Window, IReadOnlyList<Item> Items
     public bool WebReady { get; init; }
     /// <summary>The app runs as administrator, so Windows hides and blocks it.</summary>
     public bool Blocked { get; init; }
+    /// <summary>The app did not answer at all, so nobody knows what the window holds.</summary>
+    public bool Silent { get; init; }
 }
 
 /// <summary>
@@ -41,6 +43,8 @@ internal sealed class Screen : IDisposable
     // Mac: 300 ms, 3000 nodes, 260 controls. UI Automation costs one cross-process call per node with children,
     // so the time budget is longer here.
     public const int ScanBudgetMs = 800, MostNodes = 3000, MostItems = 260;
+    /// <summary>Children of one control that a read and the quick check look at.</summary>
+    private const int MostKids = 400, CheckKids = 120;
 
     /// <summary>
     /// UI Automation limits. A hung app must not hang Onyx: one call waits at most this long, and a read stops after
@@ -61,6 +65,8 @@ internal sealed class Screen : IDisposable
     [ThreadStatic] private static int timeouts;
     /// <summary>Looks that brought nothing, for any reason. A part of the page that failed is not an empty one.</summary>
     [ThreadStatic] private static int failures;
+    /// <summary>Those of them where the control did not just go away, so something that shows may be missing.</summary>
+    [ThreadStatic] private static int missing;
 
     private static readonly HashSet<string> WindowButtons = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -181,12 +187,18 @@ internal sealed class Screen : IDisposable
         el.FrameworkAutomationElement.TryGetPropertyValue<bool>(el.Automation.PropertyLibrary.PatternAvailability.IsTextPatternAvailable, out var holds) && holds;
 
     /// <summary>UIA_E_TIMEOUT and TimeoutException share the HRESULT 0x80131505.</summary>
+    private static bool Late(Exception e) => unchecked((uint)e.HResult) == 0x80131505 || e is TimeoutException;
+
+    /// <summary>UIA_E_ELEMENTNOTAVAILABLE: the control went away while it was read. Pages do that all the time, and .NET names it after an event.</summary>
+    private static bool Gone(Exception e) => unchecked((uint)e.HResult) == 0x80040201;
+
     private static void Failed(string what, Exception e)
     {
         failures++;
-        if (unchecked((uint)e.HResult) == 0x80131505 || e is TimeoutException) timeouts++;
-        // UIA_E_ELEMENTNOTAVAILABLE: the control went away while it was read. Pages do that all the time, and .NET names it after an event.
-        if (unchecked((uint)e.HResult) != 0x80040201) Native.Log(what, e);
+        if (Late(e)) timeouts++;
+        if (Gone(e)) return;
+        missing++;
+        Native.Log(what, e);
     }
 
     private static bool TimedOut => timeouts >= MostTimeouts;
@@ -195,17 +207,18 @@ internal sealed class Screen : IDisposable
     /// Cleared if a window root ever has no cached children while a live read finds some. That would mean this Windows
     /// build does not cache children as documented, and every read then asks the app directly (slower, still right).
     /// </summary>
-    private volatile bool cachedKidsWork = true;
+    internal volatile bool CachedKidsWork = true;
 
-    private void CheckCachedKids(AutomationElement root)
+    private void CheckCachedKids(AutomationElement root, nint hwnd)
     {
-        if (!cachedKidsWork) return;
+        if (!CachedKidsWork) return;
         try
         {
             if (root.CachedChildren is { Length: > 0 }) return;
-            if (root.FindAllChildren(controls).Length > 0)
+            // A window that is just being built had none a moment ago and has some now, so it is fetched once more.
+            if (root.FindAllChildren(controls).Length > 0 && automation.FromHandle(hwnd).CachedChildren is not { Length: > 0 })
             {
-                cachedKidsWork = false;
+                CachedKidsWork = false;
                 Native.Log("cached children", new NotSupportedException("UI Automation did not cache children; reading live"));
             }
         }
@@ -219,14 +232,19 @@ internal sealed class Screen : IDisposable
     /// </summary>
     private (AutomationElement[] Kids, bool Cached) Kids(AutomationElement el, bool cached)
     {
-        if (cached && cachedKidsWork)
+        if (cached && CachedKidsWork)
         {
             try { if (el.CachedChildren is { } c) return (c, false); }
             catch (Exception e) { Native.Log("cached children", e); }
         }
         if (TimedOut) return (Array.Empty<AutomationElement>(), false);
-        try { return (el.FindAllChildren(controls), CacheRequest.IsCachingActive); }
-        catch (Exception e) { Failed("children", e); return (Array.Empty<AutomationElement>(), false); }
+        for (var again = true; ; again = false)
+        {
+            try { return (el.FindAllChildren(controls), CacheRequest.IsCachingActive); }
+            // An app that is at work fails now and then, and has it a moment later.
+            catch (Exception e) when (again && !Late(e) && !Gone(e)) { }
+            catch (Exception e) { Failed("children", e); return (Array.Empty<AutomationElement>(), false); }
+        }
     }
 
     private static bool Intersects(RectD a, RectD b) => a.MinX < b.MaxX && b.MinX < a.MaxX && a.MinY < b.MaxY && b.MinY < a.MaxY;
@@ -368,18 +386,18 @@ internal sealed class Screen : IDisposable
     public Shot? Scan(Front front, int budgetMs = ScanBudgetMs)
     {
         var clock = Stopwatch.StartNew();
-        timeouts = 0;
+        timeouts = missing = 0;
         var found = new List<(AutomationElement El, Info Info, string Role, bool KidsCached)>();
         RectD frame;
         int index = 0, total;
-        bool web = false, webReady = false;
+        bool web = false, webReady = false, cut = false;
         List<Item> items;
         var walkMs = budgetMs * 85 / 100;
         using (cache.Activate())
         {
             if (Root(front.Hwnd) is not { } root || Read(root) is not { } top) return null;
             frame = Empty(top.Box) ? new RectD(-1e6, -1e6, 2e6, 2e6) : top.Box;
-            CheckCachedKids(root);
+            CheckCachedKids(root, front.Hwnd);
             var queue = new List<(AutomationElement El, bool InWindow, ControlType Parent, bool IsRoot, bool KidsCached)>();
             foreach (var popup in front.Popups())
                 if (Root(popup) is { } p) queue.Add((p, false, ControlType.Window, false, true));
@@ -402,7 +420,12 @@ internal sealed class Screen : IDisposable
                     web = true;
                     if (kids.Kids.Length > 0) webReady = true;
                 }
-                foreach (var k in kids.Kids.Take(400)) queue.Add((k, inWindow && info.Type != ControlType.Menu, info.Type, false, kids.Cached));
+                var inside = inWindow && info.Type != ControlType.Menu;
+                var shown = kids.Kids;
+                // In a long list the rows that are scrolled away must not take the place of those that show.
+                if (inside && shown.Length > MostKids) shown = shown.Where(k => Read(k) is { } i && (Empty(i.Box) || Intersects(i.Box, frame) || i.Type == ControlType.Menu)).ToArray();
+                cut |= shown.Length > MostKids;
+                foreach (var k in shown.Take(MostKids)) queue.Add((k, inside, info.Type, false, kids.Cached));
             }
             total = queue.Count;
             // Labels may need the text inside a control; check marks come from the cache. Both inside the same clock.
@@ -410,7 +433,7 @@ internal sealed class Screen : IDisposable
             items = All();
             if (editors.Apart(items.Where(i => i.Target.Hint is not null).Select(i => Key(i.Element)))) items = All();
         }
-        return new Shot(front, frame, items, index == total && !TimedOut, clock.Elapsed.TotalMilliseconds) { Web = web, WebReady = webReady };
+        return new Shot(front, frame, items, index == total && !cut && missing == 0, clock.Elapsed.TotalMilliseconds) { Web = web, WebReady = webReady };
     }
 
     /// <summary>
@@ -519,23 +542,26 @@ internal sealed class Screen : IDisposable
         var el = it.Element;
         try
         {
-            if (it.Target.Role == "checkbox" && el.Patterns.Toggle.TryGetPattern(out var toggle)) { toggle.Toggle(); return true; }
-            if (el.Patterns.Invoke.TryGetPattern(out var invoke))
-            {
-                var run = Task.Run(invoke.Invoke);
-                try { run.Wait(1500); } catch (AggregateException) { return false; }
-                return true;
-            }
-            if (el.Patterns.SelectionItem.TryGetPattern(out var select)) { select.Select(); return true; }
+            if (it.Target.Role == "checkbox" && el.Patterns.Toggle.TryGetPattern(out var toggle)) return Done(toggle.Toggle);
+            if (el.Patterns.Invoke.TryGetPattern(out var invoke)) return Done(invoke.Invoke);
+            if (el.Patterns.SelectionItem.TryGetPattern(out var select)) return Done(select.Select);
             if (el.Patterns.ExpandCollapse.TryGetPattern(out var expand))
-            {
-                if (expand.ExpandCollapseState.ValueOrDefault == ExpandCollapseState.Expanded) expand.Collapse(); else expand.Expand();
-                return true;
-            }
-            if (el.Patterns.Toggle.TryGetPattern(out var other)) { other.Toggle(); return true; }
+                return Done(expand.ExpandCollapseState.ValueOrDefault == ExpandCollapseState.Expanded ? expand.Collapse : expand.Expand);
+            if (el.Patterns.Toggle.TryGetPattern(out var other)) return Done(other.Toggle);
         }
         catch (Exception e) { Native.Log("press", e); }
         return false;
+    }
+
+    /// <summary>
+    /// The app has it as soon as it is asked. When only the answer is late, the app is still at work on it, and a second press would do it twice.
+    /// </summary>
+    private static bool Done(Action use)
+    {
+        var run = Task.Run(use);
+        try { run.Wait(1500); }
+        catch (AggregateException e) when (e.InnerException is { } late && Late(late)) { }
+        return true;
     }
 
     /// <summary>
@@ -597,9 +623,10 @@ internal sealed class Screen : IDisposable
     public Glance? Check(Front front)
     {
         var clock = Stopwatch.StartNew();
-        timeouts = 0;
+        timeouts = missing = 0;
         var nodes = new List<int>();
         int i = 0;
+        var cut = false;
         var queue = new List<(AutomationElement El, bool Cached)>();
         using (light.Activate())
         {
@@ -624,34 +651,51 @@ internal sealed class Screen : IDisposable
                 catch (Exception e) { Failed("check", e); nodes.Add(0); continue; }
                 if (Leaves.Contains(type)) continue;
                 var kids = Kids(node, cached);
-                foreach (var k in kids.Kids.Take(120)) queue.Add((k, kids.Cached));
+                cut |= kids.Kids.Length > CheckKids;
+                foreach (var k in kids.Kids.Take(CheckKids)) queue.Add((k, kids.Cached));
             }
         }
         if (TimedOut || nodes.Count < 2) return null;
-        // Whole only when the walk reached the end of the tree. Stopped by the clock or the node limit: only a prefix.
-        var whole = i >= queue.Count;
+        // Whole only when the walk reached the end of the tree. Stopped by the clock or the node limit, a long list cut short, or a part that failed: only a prefix.
+        var whole = i >= queue.Count && !cut && missing == 0;
         return new Glance(nodes, whole);
     }
 
-    /// <summary>Where things are in the window. It changes when the page moves, and says nothing about the content.</summary>
-    public int? Layout(Front front)
+    /// <summary>
+    /// Where things are in the window: one hash per control. It changes when the page moves, and says nothing about the content. The clock or the size
+    /// may cut it anywhere, so two of them are compared by <see cref="Settling.Steady"/>.
+    /// </summary>
+    /// <param name="at">What lies here is read first, so the part that scrolls is in it also when bars and menus fill the rest. Null: where the wheel turns.</param>
+    public Glance? Layout(Front front, PointD? at = null)
     {
         var clock = Stopwatch.StartNew();
         using (cache.Activate())
         {
-            if (Root(front.Hwnd) is not { } root) return null;
+            if (Root(front.Hwnd) is not { } root || Read(root) is not { } top) return null;
             timeouts = 0;
+            var (failed, cut) = (failures, false);
+            var frame = Empty(top.Box) ? new RectD(-1e6, -1e6, 2e6, 2e6) : top.Box;
+            // As Input.Aim does it.
+            var first = at ?? (Input.Pointer is var pointer && frame.Contains(pointer) ? pointer : new PointD(frame.X + frame.Width / 2, frame.Y + frame.Height / 2));
             var queue = new List<(AutomationElement El, bool Cached)> { (root, true) };
-            var hash = new HashCode();
+            var nodes = new List<int>();
             int i = 0;
-            while (i < queue.Count && i < 500 && clock.ElapsedMilliseconds < 120 && !TimedOut)
+            while (i < queue.Count && nodes.Count < 500 && clock.ElapsedMilliseconds < 120 && !TimedOut)
             {
                 var (node, cached) = queue[i++];
-                if (Read(node) is { } info) { hash.Add((int)info.Box.X); hash.Add((int)info.Box.Y); }
                 var kids = Kids(node, cached);
-                queue.AddRange(kids.Kids.Take(60).Select(k => (k, kids.Cached)));
+                cut |= kids.Kids.Length > 60;
+                var next = i;
+                foreach (var kid in kids.Kids.Take(60))
+                {
+                    if (Read(kid) is not { } info) continue;
+                    nodes.Add(HashCode.Combine((int)info.Box.X, (int)info.Box.Y));
+                    // Of a part that does not show, where it is tells enough.
+                    if (Leaves.Contains(info.Type) || (!Empty(info.Box) && !Intersects(info.Box, frame))) continue;
+                    if (info.Box.Contains(first)) queue.Insert(next++, (kid, kids.Cached)); else queue.Add((kid, kids.Cached));
+                }
             }
-            return i > 3 ? hash.ToHashCode() : null;
+            return nodes.Count > 3 ? new Glance(nodes, i >= queue.Count && !cut && failures == failed) : null;
         }
     }
 
@@ -703,8 +747,13 @@ internal sealed class Screen : IDisposable
             // Too much for one look, so the chat gets one of its own.
             if (!whole && box is { } b)
             {
+                var first = lines.Where(l => Above(b, l.At)).ToList();
                 lines.RemoveAll(l => Above(b, l.At));
+                // What was slow may have stood beside the chat.
+                timeouts = 0;
                 whole = Walk(root, new RectD(b.X, frame.Y, b.Width, b.Y - frame.Y));
+                // The app told even less this time.
+                if (!whole && lines.Count(l => Above(b, l.At)) < first.Count) { lines.RemoveAll(l => Above(b, l.At)); lines.AddRange(first); }
             }
         }
         foreach (var (doc, at) in documents)

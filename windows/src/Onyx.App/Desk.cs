@@ -70,7 +70,8 @@ internal partial interface IDesk : IDisposable
     bool SetEmpty(Item item, string text);
     bool Insert(Item item, string text);
     bool OldSearch(Front front);
-    int? Layout(Front front);
+    /// <summary><see cref="Screen.Layout"/>.</summary>
+    Glance? Layout(Front front, PointD? at = null);
     List<string> Words(Front front, RectD? box = null);
 
     // ---- pictures ----
@@ -177,7 +178,7 @@ internal sealed partial class RealDesk : IDesk
     public bool SetEmpty(Item item, string text) => screen.SetEmpty(item.Element, text);
     public bool Insert(Item item, string text) => screen.Insert(item.Element, text);
     public bool OldSearch(Front front) => screen.OldSearch(front);
-    public int? Layout(Front front) => screen.Layout(front);
+    public Glance? Layout(Front front, PointD? at = null) => screen.Layout(front, at);
     public List<string> Words(Front front, RectD? box = null) => screen.Words(front, box);
 
     public IReadOnlyList<Place> Windows() => Capture.Windows();

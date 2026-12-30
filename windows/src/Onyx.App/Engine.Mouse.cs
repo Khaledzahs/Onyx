@@ -129,13 +129,15 @@ internal sealed partial class Engine
             {
                 var area = shot?.Window ?? desk.Frame(front.Hwnd);
                 var itself = true;
+                PointD? where = null;
                 if (s.At is { } spot)
                 {
                     if (await Aim(j, spot, shot, front, picture, scrolls: true) is not { } at) return null;
                     area = new RectD(at.At.X - 1, at.At.Y - 1, 2, 2);
                     itself = spot.N is null || at.There is not null;
+                    where = at.At;
                 }
-                var before = await Task.Run(() => desk.Layout(front), token);
+                var before = await Task.Run(() => desk.Layout(front, where), token);
                 if (shot is not null) await Quiet(j);
                 Still(j, front, own: shot is null);
                 j.Acted();
@@ -143,7 +145,7 @@ internal sealed partial class Engine
                 var did = s.Sideways ? $"scrolled {(s.Lines > 0 ? "right" : "left")} {Math.Abs(s.Lines)}" : $"scrolled {s.Lines}";
                 if (before is null) return did;
                 await Task.Delay(180, token);
-                return await Task.Run(() => desk.Layout(front), token) == before ? did + (itself ? ", but nothing moved: that is its end" : ", but nothing moved: something else lies there") : did;
+                return Settling.Steady(await Task.Run(() => desk.Layout(front, where), token), before) ? did + (itself ? ", but nothing moved: that is its end" : ", but nothing moved: something else lies there") : did;
             }
             case Step.Drag d:
             {

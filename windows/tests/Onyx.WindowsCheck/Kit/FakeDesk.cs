@@ -292,6 +292,8 @@ internal sealed partial class FakeDesk : IDesk
     private FakeWindow? At(Front front) => Apps.Values.FirstOrDefault(w => w.Id == front.Hwnd);
     /// <summary>The window with the keyboard, when it is this one. A window behind has no focus, no field and no selection.</summary>
     private FakeWindow? InFront(Front front) => Now.Id == front.Hwnd ? Now : null;
+    /// <summary>So many full reads get no answer from the app.</summary>
+    public int Mute { get; set; }
     /// <summary>How long a full read takes, in milliseconds, and how many were made.</summary>
     public int ScanMs { get; set; }
     public int Scans => scans;
@@ -300,6 +302,7 @@ internal sealed partial class FakeDesk : IDesk
     {
         Interlocked.Increment(ref scans);
         if (ScanMs > 0) Thread.Sleep(ScanMs);
+        if (Mute > 0) { Mute--; return null; }
         return Read(() => At(front) is { } w ? new Shot(front, w.Rect, w.All(Seen(w).Items), true, 1) : null);
     }
     public Glance? Check(Front front)
@@ -380,7 +383,7 @@ internal sealed partial class FakeDesk : IDesk
         }
     }
     public bool OldSearch(Front front) => false;
-    public int? Layout(Front front) { Look().Wait(); if (LayoutMs > 0) Thread.Sleep(LayoutMs); return null; }
+    public Glance? Layout(Front front, PointD? at = null) { Look().Wait(); if (LayoutMs > 0) Thread.Sleep(LayoutMs); return null; }
     /// <summary>The program answers too slowly to be read to its end.</summary>
     public bool Halfway { get; set; }
     public List<string> Words(Front front, RectD? box = null) => Read(() => At(front) is { } w ? Screen.Cut(Seen(w).Words, box, !Halfway) : new());
