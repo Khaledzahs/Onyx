@@ -57,7 +57,8 @@ internal sealed partial class Deck
         (comingNow, runsNow, shownState) = ("", "\n", "");
         saidKeys.Clear();
         signNames.Clear(); facts.Clear(); lamps.Clear(); flies.Clear(); rows.Clear();
-        open = null;
+        // The new picture gets its own from the next frame of the camera.
+        (open, bitmap) = (null, null);
         left = Column(3, SystemsPanel(), network = Hud.Panel("Network", null, graph = new Graph { Height = 62 }), status = StatusPanel(), tasks = Hud.Panel("Tasks", planned = Small(""), new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, FocusVisualStyle = ring, Content = coming = new StackPanel() }));
         left.Margin = new Thickness(0, 0, Gap, 0);
         middle = Middle();

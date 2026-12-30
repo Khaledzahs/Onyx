@@ -283,6 +283,12 @@ internal sealed partial class UiChecks
                         Expect(picture.ActualWidth > 150 && Math.Abs(picture.ActualWidth / picture.ActualHeight - 16.0 / 9) < 0.03 && System.Windows.Rect.Inflate(Place(picture, content), 0.5, 0.5).Contains(Place(marks, content)), $"the picture is at {Place(picture, content)}, the marks at {Place(marks, content)}");
                         Expect(Cut(content) is { Count: 0 }, "outside: " + string.Join("; ", Cut(content)));
                         Shoot(content, Path.Combine(folder, "deck-camera.png"));
+                        // As after another text size or contrast theme, which build the dashboard again while the camera goes on.
+                        ((Action)typeof(Look).GetField("Changed", Any)!.GetValue(null)!)();
+                        await app.Until(() => deck.Content != content, "the new dashboard");
+                        content = (FrameworkElement)deck.Content;
+                        await app.Until(() => { ((Action<Seeing>)Get(sight, "Saw")!)(seen); return Texts(content).Contains("OPEN PALM"); }, "the picture again");
+                        Expect(((Image)Get(deck, "picture")!).Source is not null, "the picture stays empty");
                     }
                     finally { Put(sight, "reader", null); }
                     deck.Refresh();
