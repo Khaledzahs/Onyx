@@ -1003,6 +1003,17 @@ internal sealed class OpenMicChecks : ICheck
             }
         });
 
+        await on.Story("its voice starts over a request out of the loudspeakers: the request is gone, and it says so", async () =>
+        {
+            using var room = await Room.Open(Desk());
+            await room.Say("what is the weather", 0.04);
+            room.Speaking = (true, "Hey, where are you?");
+            await room.Quiet(1);
+            room.Speaking = room.Speaking with { Now = false };
+            await room.Quiet(2);
+            Expect(!room.Asked.Any() && room.Mic.Ignored is { Fix: "Say it again." }, $"asked {string.Join(" | ", room.Asked)}, says {room.Mic.Ignored}");
+        });
+
         await on.Story("the voice is learned once, kept encrypted, and from then on every reading goes by it", async () =>
         {
             const int Hz = 16000;

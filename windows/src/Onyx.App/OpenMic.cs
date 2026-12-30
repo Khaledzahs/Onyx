@@ -228,7 +228,11 @@ internal sealed class OpenMic
                 sum += clean * clean;
             }
             heard += window;
-            if (deaf) ear.Skip(window / (double)rate);
+            if (deaf)
+            {
+                if (ear.Open && !ear.Held && Talking) Drop("spoken over", "I spoke at that moment, so I lost what you said.", "Say it again.");
+                ear.Skip(window / (double)rate);
+            }
             else Do(ear.Hear((float)Math.Sqrt(sum / window), window / (double)rate));
         }
         if (voiced && !ear.Open) Voice(false, false);

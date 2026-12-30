@@ -34,6 +34,7 @@ public class AttemptsTests
     [InlineData("shortcut", Lost.TalkKey)]
     [InlineData("stopped", Lost.Routing)]
     [InlineData("own voice", Lost.Routing)]
+    [InlineData("spoken over", Lost.Routing)]
     [InlineData("their talk", Lost.Routing)]
     [InlineData("too long", Lost.Routing)]
     [InlineData("long talk", Lost.Routing)]
