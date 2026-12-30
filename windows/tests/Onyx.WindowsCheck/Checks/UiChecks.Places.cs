@@ -99,7 +99,7 @@ internal sealed partial class UiChecks
                     ["History"] = [Speech, "Clear", "Delete all requests", "Keep"],
                     // Hearing, then Voice.
                     ["Audio"] = ["Microphone", "Open privacy settings", "Only my voice", "Learn my voice", "Change the speech engine", Speech, "Try again", "Cancel", "Parakeet", "Whisper", "Cohere", "English", "Arabic", "Either (it decides)", "Whisper: fast (base.en)", "Whisper: more accurate (small.en)",
-                        "Spoken replies", "Voice", "Calm", "Witty", "Unhinged", "New notifications", "Greeting at start"],
+                        "Spoken replies", "Voice", "Calm", "Witty", "Butler", "Unhinged", "New notifications", "Greeting at start"],
                     ["Keys"] = [Speech, "Talk key", "Dictation key", "Type a request"],
                     ["Recordings"] = [Speech, "Test session", "From", "To", "Play", "Export ZIP", "Delete", "Delete for good", "Keep", "Open recordings folder", "A recording ends by itself", "Recordings are kept", "Mark missed command", "Open the log folder"],
                 };

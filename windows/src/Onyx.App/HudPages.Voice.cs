@@ -13,7 +13,7 @@ internal sealed partial class HudPages
 
     private UIElement[] Speaking()
     {
-        string[] wits = { "calm", "witty", "unhinged" };
+        string[] wits = { "calm", "witty", "butler", "unhinged" };
         var humour = Chips("humour", wits.Select(Capital).ToArray(), Array.IndexOf(wits, settings.Humour), i => { settings.Humour = wits[i]; Keep(); main.Engine.ChangeBrains(); });
         foreach (RadioButton chip in humour.Children) chip.Margin = new Thickness(8, 4, 0, 4);
         voice = Voices("Voice", id =>

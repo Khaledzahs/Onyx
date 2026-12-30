@@ -105,6 +105,8 @@ internal sealed partial class VoiceChecks
         public volatile int Left;
         /// <summary>The voices that were warmed, in order.</summary>
         public readonly List<string> Warmed = new();
+        /// <summary>The words that the last sample is said to hold.</summary>
+        public volatile string Held = "";
 
         internal sealed class Answer(HttpListenerResponse to)
         {
@@ -145,6 +147,7 @@ internal sealed partial class VoiceChecks
                 using var ask = await JsonDocument.ParseAsync(c.Request.InputStream);
                 string Of(string name) => ask.RootElement.GetProperty(name).GetString()!;
                 var words = Of("input");
+                Held = Of("reference_text");
                 c.Response.SendChunked = true;
                 if (words == Hello.Says) { lock (Warmed) Warmed.Add(Path.GetFileNameWithoutExtension(Of("voice_ref"))); await Warms(); await new Answer(c.Response).Say(3000); }
                 else { lock (Asked) Asked.Add((words, Path.GetFileNameWithoutExtension(Of("voice_ref")))); await Does(words, new Answer(c.Response)); }
@@ -447,7 +450,7 @@ internal sealed partial class VoiceChecks
             Expect(new Settings().Voice == "warm-woman", "a new owner gets " + new Settings().Voice);
             var old = File("""{"theme":"light","speak":true,"words":["Maiz"]}""");
             Expect(old is { Voice: "warm-woman", Theme: "light" } && old.Words is ["Maiz"], "an older file: " + old.Voice);
-            foreach (var (written, want) in new[] { ("emma", "emma"), ("calm-man", "calm-man"), ("bright-woman", "warm-woman"), ("../x", "warm-woman") })
+            foreach (var (written, want) in new[] { ("emma", "emma"), ("calm-man", "calm-man"), ("butler", "butler"), ("bright-woman", "warm-woman"), ("../x", "warm-woman") })
                 Expect(File($$"""{"voice":"{{written}}"}""").Voice == want, $"“{written}” became “{Settings.Load().Voice}”");
             new Settings { Voice = "calm-man" }.Save();
             Expect(Settings.Load().Voice == "calm-man", "the choice was not kept");
@@ -457,17 +460,20 @@ internal sealed partial class VoiceChecks
             try
             {
                 string Offered() => string.Join(" ", HumanVoice.Voices.Where(v => HumanVoice.Offered(v.Id)).Select(v => v.Id));
-                Expect(Offered() == "emma", "without the files: " + Offered());
+                Expect(Offered() == "butler emma", "without the files: " + Offered());
                 using var none = new HumanVoice();
                 none.Use(HumanVoice.Default);
                 await Task.Delay(200);
                 Expect(!none.Ready && await none.Say("One is here.", default) == "One is here.", "it speaks without its files");
+                none.Use(HumanVoice.Butler);
+                await Task.Delay(200);
+                Expect(!none.Ready && await none.Say("One is here.", default) == "One is here." && HumanVoice.IsMan(HumanVoice.Butler), "without his sample the butler is not left to the British man");
                 foreach (var file in new[] { "audio-cpp/audiocpp_server.exe", "models/qwen-tts/qwen3-tts-12hz-1.7b-base-q8_0_v2.gguf", "voices/calm-man.wav" })
                 {
                     Directory.CreateDirectory(Path.GetDirectoryName(Path.Combine(HumanVoice.Tools, file))!);
                     System.IO.File.WriteAllText(Path.Combine(HumanVoice.Tools, file), "");
                 }
-                Expect(Offered() == "calm-man emma", "with the files of one: " + Offered());
+                Expect(Offered() == "calm-man butler emma", "with the files of one: " + Offered());
             }
             finally { HumanVoice.Tools = tools; }
 
@@ -481,6 +487,12 @@ internal sealed partial class VoiceChecks
             human.Use(HumanVoice.Emma);
             Expect(!human.Ready && await human.Say("Three is here.", default) == "Three is here.", "it speaks for Emma");
             Same(new[] { ("One is here.", "calm-man"), ("Two is here.", "warm-woman") }, program.Asked, "asked for");
+            // With the words of another sample the voice stumbles.
+            Expect(program.Held == HumanVoice.Said("warm-woman") && program.Held.Contains("the cat", StringComparison.Ordinal), "the woman's sample: " + program.Held);
+            human.Use(HumanVoice.Butler);
+            await Until(() => human.Ready, "the butler");
+            await human.Say("Four is here.", default);
+            Expect(program.Asked[^1] == ("Four is here.", "butler") && program.Held.StartsWith("Good evening.", StringComparison.Ordinal), "the butler's sample: " + program.Held);
         });
 
         await on.Story("the voice program ends with Onyx, also when Onyx is killed", async () =>

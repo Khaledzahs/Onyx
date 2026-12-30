@@ -629,10 +629,10 @@ internal sealed partial class UiChecks : ICheck
                 To(w.Content, "Audio");
                 Flip(w.Content, "Spoken replies", false); Kept("spoken replies", s => !s.Speak);
                 // The voice that Mega has is marked in the list: whoever takes it gives Mega the other one.
-                Same(new[] { "Warm woman", "Emma · Mega" }, Find<ComboBox>(w.Content, "Voice").Items.Cast<ComboBoxItem>().Select(i => (string)i.Content), "voices");
+                Same(new[] { "Warm woman", "British butler", "Emma · Mega" }, Find<ComboBox>(w.Content, "Voice").Items.Cast<ComboBoxItem>().Select(i => (string)i.Content), "voices");
                 Pick(w.Content, "Voice", "Emma · Mega"); Kept("Emma", s => s.Voice == "emma");
-                Pick(w.Content, "Voice", "Warm woman · Mega"); Kept("the warm woman", s => s.Voice == "warm-woman");
-                foreach (var wit in new[] { "Calm", "Witty", "Unhinged" }) { Choose(w.Content, wit); Kept(wit, s => s.Humour == wit.ToLowerInvariant()); }
+                Pick(w.Content, "Voice", "Warm woman"); Kept("the warm woman", s => s.Voice == "warm-woman");
+                foreach (var wit in new[] { "Calm", "Witty", "Butler", "Unhinged" }) { Choose(w.Content, wit); Kept(wit, s => s.Humour == wit.ToLowerInvariant()); }
                 Flip(w.Content, "New notifications", false); Kept("the notifications", s => !s.Notices);
                 Flip(w.Content, "Greeting at start", false); Kept("the greeting", s => !s.Greets);
                 To(w.Content, "Mind");

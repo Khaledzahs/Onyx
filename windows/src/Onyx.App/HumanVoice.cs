@@ -21,18 +21,23 @@ namespace Onyx.App;
 /// <param name="player">What makes the sound. The checks put a silent one in its place.</param>
 internal sealed partial class HumanVoice(string? at = null, Func<IWavePlayer>? player = null) : IDisposable
 {
-    public const string Emma = "emma", Default = "warm-woman", Man = "calm-man";
+    public const string Emma = "emma", Default = "warm-woman", Man = "calm-man", Butler = "butler";
     /// <summary>What the owner can choose.</summary>
-    public static readonly (string Id, string Name)[] Voices = { (Default, "Warm woman"), (Man, "Calm man"), (Emma, "Emma") };
+    public static readonly (string Id, string Name)[] Voices = { (Default, "Warm woman"), (Man, "Calm man"), (Butler, "British butler"), (Emma, "Emma") };
+    public static bool IsMan(string voice) => voice is Man or Butler;
 
     internal static string Tools { get; set; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "OnyxTools");
     private static string Program => Path.Combine(Tools, "audio-cpp", "audiocpp_server.exe");
     private static string Model => Path.Combine(Tools, "models", "qwen-tts", "qwen3-tts-12hz-1.7b-base-q8_0_v2.gguf");
     private static string Sample(string voice) => Path.Combine(Tools, "voices", voice + ".wav");
-    /// <summary>What is said in each sample.</summary>
-    private const string Said = "Okay, your picture is ready. I gave the cat a little more light around the eyes, and honestly, I love it.";
-    /// <summary>The files for this voice are there. Emma has hers elsewhere.</summary>
-    public static bool Offered(string voice) => voice == Emma || new[] { Program, Model, Sample(voice) }.All(File.Exists);
+    /// <summary>What is said in the sample, word for word. The voice takes over its manner, too.</summary>
+    internal static string Said(string voice) => voice == Butler
+        ? "Good evening. The system checks are complete, and everything is running as it should. Shall I begin with your appointments, or would you prefer the good news first?"
+        : "Okay, your picture is ready. I gave the cat a little more light around the eyes, and honestly, I love it.";
+    /// <summary>The files for this voice are there.</summary>
+    private static bool Here(string voice) => new[] { Program, Model, Sample(voice) }.All(File.Exists);
+    /// <summary>It can be chosen. Emma has her files elsewhere, and there is a British man beside her who speaks for the butler.</summary>
+    public static bool Offered(string voice) => voice is Emma or Butler || Here(voice);
 
     private const int Rate = 24000;
     /// <summary>
@@ -78,8 +83,8 @@ internal sealed partial class HumanVoice(string? at = null, Func<IWavePlayer>? p
         // Every change of any setting comes here.
         if (asked == voice + second) return;
         asked = voice + second;
-        if (!theirs && !Offered(voice)) { AppLog.Info("voice", "no human voice: a file is not there"); voice = Emma; }
-        wanted = voice == Emma ? [] : second is null or Emma || second == voice || !(theirs || Offered(second)) ? [voice] : [voice, second];
+        if (voice != Emma && !theirs && !Here(voice)) { AppLog.Info("voice", "no human voice: a file is not there"); voice = Emma; }
+        wanted = voice == Emma ? [] : second is null or Emma || second == voice || !(theirs || Here(second)) ? [voice] : [voice, second];
         _ = Warm();
     }
 
@@ -320,7 +325,7 @@ internal sealed partial class HumanVoice(string? at = null, Func<IWavePlayer>? p
         {
             Content = JsonContent.Create(new
             {
-                model = "qwen", input = words, voice_ref = Sample(voice), reference_text = Said, language = "en", seed = 7, stream_format = "sse", response_format = "pcm",
+                model = "qwen", input = words, voice_ref = Sample(voice), reference_text = Said(voice), language = "en", seed = 7, stream_format = "sse", response_format = "pcm",
                 // It rarely finds no end. There are 12.5 of them in a second, and a slow reader needs one for each letter.
                 max_tokens = 100 + 3 * words.Length,
             }),

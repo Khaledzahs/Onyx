@@ -269,10 +269,10 @@ internal sealed partial class WindowsSpeaker : ISpeaker
                 (said, words) = (1 - (double)rest.Length / words.Length, rest);
                 part = Tuple.Create(0.0, 0.0);
             }
-            var man = (voice ?? Own) == HumanVoice.Man;
+            var man = HumanVoice.IsMan(voice ?? Own);
             // Both would sound alike.
             var another = voice is not null && voice != Own;
-            var alike = another && man == (Own == HumanVoice.Man);
+            var alike = another && man == HumanVoice.IsMan(Own);
             if (language == "en" && On) await Task.WhenAny(Read().Loaded, Task.Delay(2000, cut));
             if (language == "en" && Natural is { } natural && await Naturally(natural, alike ? Engine.OfMega + words : words, man, cut)) return;
             var (other, named) = !another ? (Find(language), false) : Other(All(language).ToList(), v => v.Gender == VoiceGender.Male, man);

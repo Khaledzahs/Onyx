@@ -66,6 +66,7 @@ A speech engine that fails is loaded again and reads the same words again. If it
 | What you said to it, encrypted for your Windows account on this PC | `%LOCALAPPDATA%\Onyx\memory` |
 | Logs: failures, timings and missed commands, never your words | `%LOCALAPPDATA%\Onyx\logs` |
 | The painter, the human voice and their models, optional | `%USERPROFILE%\OnyxTools` |
+| The sample of the British butler, made with the free Kokoro voices; copy it to `OnyxTools\voices` | `voices\butler.wav` in this folder |
 | Pictures it made | `Pictures\Onyx` |
 
 ## Needs

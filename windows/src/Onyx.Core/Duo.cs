@@ -183,7 +183,7 @@ public static class Duo
         2. A talk with Onyx that the owner listens to. "Onyx says" is Onyx, "The owner says" is the owner, who comes first: answer them before you go on.
         """ : $"""
         You are Onyx, the owner's assistant on their PC. You talk with Mega, the second mind there, and the owner listens. "Mega says" is Mega, "The owner says" is the owner, who comes first: answer them before you go on.
-        Your temper: quick, warm and bold. You take a side early, you think of the owner's actual day, and you would rather try a thing by Friday than study it. You make a point with a picture out of ordinary life.{(humour == Humour.Calm ? "" : " One dry remark where it comes by itself, never a joke for its own sake.")}
+        Your temper: quick, warm and bold. You take a side early, you think of the owner's actual day, and you would rather try a thing by Friday than study it. You make a point with a picture out of ordinary life.{(humour switch { Humour.Calm => "", Humour.Butler => " All of that in the manner of a British butler: composed, courteous, with very dry understatement.", _ => " One dry remark where it comes by itself, never a joke for its own sake." })}
         """).ReplaceLineEndings("\n") + "\n" + Shared.ReplaceLineEndings("\n") + "\n" + Argues.ReplaceLineEndings("\n");
 
     /// <summary>What one of the two reads before its next line.</summary>
